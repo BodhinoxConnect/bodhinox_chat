@@ -30312,7 +30312,15 @@
       "costCapMissing": "Escribe un importe válido para el tope de costo, o desactívalo, para enviar.",
       "costCapUnavailable": "No se puede estimar el costo de esta plantilla, así que no se puede fijar un tope",
       "costCapMonth": "Límite del espacio de trabajo este mes: {spent} de {cap} (estimación)",
-      "cancelRemainingBack": "Volver"
+      "cancelRemainingBack": "Volver",
+      "onlyOptedIn": "Solo quienes dieron su consentimiento",
+      "onlyOptedInHint": "Deja fuera a quien no tiene consentimiento de WhatsApp en su contacto. Se comprueba de nuevo justo antes de cada mensaje.",
+      "countries": "Solo estos países",
+      "countriesHint": "Se sabe por el código de país del número de teléfono. Si eliges un país, quienes no tienen un país conocido quedan fuera.",
+      "allCountries": "Todos los países",
+      "limitsOff": "Estas opciones no están disponibles ahora. Quítalas para continuar; la campaña llegará entonces a más personas.",
+      "addCountry": "Agregar un país",
+      "removeCountry": "Quitar {country}"
     },
     "replies": {
       "title": "Respuestas a esta campaña",

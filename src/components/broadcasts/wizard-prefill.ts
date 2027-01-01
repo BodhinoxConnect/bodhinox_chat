@@ -2,6 +2,7 @@
 // draft's Edit (?from=<id>): the campaign's name, channel, message, variable
 // mappings, fixed send values and audience. Pure; unit-tested.
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import { audienceLimitsOf } from '@/lib/broadcasts/audience-limits-flag';
 import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import {
   CAMPAIGN_SEND_EXTRAS_KEY,
@@ -63,6 +64,8 @@ export function prefillFromBroadcast(row: SourceRow, copyName?: (name: string) =
     ...(type === 'list' && typeof af.listId === 'string' ? { listId: af.listId } : {}),
     ...(type === 'custom_field' && custom ? { customField: custom } : {}),
     ...(ids(af.excludeTagIds)?.length ? { excludeTagIds: ids(af.excludeTagIds) } : {}),
+    // Also when their switch is off now: the wizard says so, instead of the copy going to more people.
+    ...audienceLimitsOf(af),
   };
   const instagram = row.channel === 'instagram';
   return {

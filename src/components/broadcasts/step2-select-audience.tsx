@@ -5,6 +5,8 @@ import { createClient } from '@/lib/data/client';
 import { createPastedList, estimateInstagramAudience, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
 import { audienceReach, fetchLists, fetchSegments, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS, readCampaignCsv, recheckedCsv, withCsvCountryCode } from '@/lib/broadcast-csv';
+import { AudienceLimitsFields } from '@/components/broadcasts/audience-limits-fields';
+import { hasAudienceLimits } from '@/lib/broadcasts/audience-limits-flag';
 import { campaignSendFrom } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { templateOnNumber } from '@/components/templates/template-manager-helpers';
@@ -57,6 +59,8 @@ interface AudienceConfig {
   /** Wizard only, never sent: the country code the CSV was checked with; undefined = read without the check. */
   csvCountryCode?: string;
   skipRecentDays?: number;
+  onlyOptedIn?: boolean;
+  countries?: string[];
   consentConfirmed?: boolean;
   csvFileName?: string;
 }
@@ -75,6 +79,8 @@ interface Step2Props {
   onCountChange?: (count: number | null) => void;
   /** Check numbers and paste numbers (ie-b); null or omitted while they are switched off. */
   listTools?: CampaignListTools | null;
+  /** Offer "Only people who opted in" and countries (CAMPAIGN_AUDIENCE_LIMITS_ENABLED); ones already chosen always show. */
+  limits?: boolean;
   /** The template's WhatsApp account and the number chosen so far (null: none), so people are counted for the number that would send. */
   templateWaba?: string | null;
   fromNumberId?: string | null;
@@ -111,6 +117,7 @@ export function Step2SelectAudience({
   onUpdate,
   onCountChange,
   listTools = null,
+  limits = false,
   templateWaba = null,
   fromNumberId: chosenNumberId = null,
   onNext,
@@ -309,6 +316,8 @@ export function Step2SelectAudience({
           listId: audience.listId,
           allowDuplicates: audience.allowDuplicates,
           skipRecentDays: audience.skipRecentDays,
+          onlyOptedIn: audience.onlyOptedIn,
+          countries: audience.countries,
         }, fromNumberId),
       );
     } catch {
@@ -330,6 +339,8 @@ export function Step2SelectAudience({
     audience.listId,
     audience.allowDuplicates,
     audience.skipRecentDays,
+    audience.onlyOptedIn,
+    audience.countries,
   ]);
 
   useEffect(() => {
@@ -794,6 +805,10 @@ export function Step2SelectAudience({
           </div>
         )}
       </div>
+
+      {channel === 'whatsapp' && (limits || hasAudienceLimits(audience)) && (
+        <AudienceLimitsFields value={audience} available={limits} onChange={(next) => onUpdate({ ...audience, ...next })} />
+      )}
 
       {/* Frequency cap: applies to every audience type, in the count below and when sending. */}
       <div className="rounded-xl border border-border p-4">

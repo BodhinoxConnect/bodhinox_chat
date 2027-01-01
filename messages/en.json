@@ -30312,7 +30312,15 @@
       "costCapMissing": "Enter a valid cost cap amount, or turn the cost cap off, to send.",
       "costCapUnavailable": "Cannot estimate the cost of this template, so a cap cannot be set",
       "costCapMonth": "Workspace limit this month: {spent} of {cap} (estimate)",
-      "cancelRemainingBack": "Go back"
+      "cancelRemainingBack": "Go back",
+      "onlyOptedIn": "Only people who opted in",
+      "onlyOptedInHint": "Leaves out everyone without a WhatsApp opt-in on their contact. Checked again right before each message.",
+      "countries": "Only these countries",
+      "countriesHint": "Told from the country code of the phone number. While a country is chosen, people whose country is not known are left out.",
+      "allCountries": "All countries",
+      "limitsOff": "These choices are not available right now. Remove them to go on; the campaign then reaches more people.",
+      "addCountry": "Add a country",
+      "removeCountry": "Remove {country}"
     },
     "replies": {
       "title": "Replies to this campaign",

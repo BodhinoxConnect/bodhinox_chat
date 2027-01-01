@@ -30312,7 +30312,15 @@
       "costCapMissing": "Digite um valor válido para o teto de custo, ou desative-o, para enviar.",
       "costCapUnavailable": "Não é possível estimar o custo deste modelo, então não dá para definir um teto",
       "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)",
-      "cancelRemainingBack": "Voltar"
+      "cancelRemainingBack": "Voltar",
+      "onlyOptedIn": "Somente quem deu consentimento",
+      "onlyOptedInHint": "Deixa de fora quem não tem consentimento de WhatsApp no contato. É verificado de novo logo antes de cada mensagem.",
+      "countries": "Somente estes países",
+      "countriesHint": "Definido pelo código do país do número de telefone. Com um país escolhido, quem não tem país conhecido fica de fora.",
+      "allCountries": "Todos os países",
+      "limitsOff": "Estas opções não estão disponíveis agora. Remova-as para continuar; a campanha chegará então a mais pessoas.",
+      "addCountry": "Adicionar um país",
+      "removeCountry": "Remover {country}"
     },
     "replies": {
       "title": "Respostas a esta campanha",
