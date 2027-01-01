@@ -30380,6 +30380,7 @@
       "countFailed": "Couldn't count the audience.",
       "counting": "Counting who gets it…",
       "instagramNoSchedule": "Instagram campaigns send right away: the 24-hour window would close before a later time.",
+      "instagramAlreadyMade": "This campaign was already created on an earlier try. Changes you made after that are not in it: check its message and time.",
       "sendNow": "Send now",
       "instagramReach": "people wrote in the last 24 hours and will get it",
       "templateNotApproved": "That template is not approved yet, so it cannot be used in a campaign.",

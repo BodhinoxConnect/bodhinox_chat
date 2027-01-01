@@ -30380,6 +30380,7 @@
       "countFailed": "Não foi possível contar o público.",
       "counting": "Contando quem vai receber…",
       "instagramNoSchedule": "Campanhas do Instagram são enviadas na hora: a janela de 24 horas fecharia antes de um horário posterior.",
+      "instagramAlreadyMade": "Esta campanha já foi criada em uma tentativa anterior. As mudanças feitas depois não estão nela: confira a mensagem e o horário.",
       "sendNow": "Enviar agora",
       "instagramReach": "pessoas escreveram nas últimas 24 horas e vão receber",
       "templateNotApproved": "Esse modelo ainda não foi aprovado, então não pode ser usado em uma campanha.",

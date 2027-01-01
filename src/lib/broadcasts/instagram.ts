@@ -18,7 +18,8 @@
 //     dispatchOnce under the recipient's broadcast intent key. An ambiguous
 //     outcome flags the row uncertain for staff reconciliation; nothing is
 //     resent blindly. A flow is started under the same key: one that began is
-//     never started a second time for that person.
+//     never started a second time for that person, and always counts as sent
+//     (with a note when it stopped): a follow-up to "failed" must not reach them.
 //
 // The message text is never logged.
 // ============================================================
@@ -32,7 +33,6 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
-import { startedRunStatus } from '@/lib/api/v1/start-flow';
 import { instagramCampaignFlows } from '@/lib/flows/member-start';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
@@ -79,7 +79,12 @@ export const IG_FAILURE = {
   flowBusy: 'Another flow is running in this chat',
   flowHeld: 'The flow does not start again yet for this person (its own limit)',
   flowNotStarted: 'The flow could not start in this chat, for example because its bot is paused',
-  flowStopped: 'The flow started but stopped with an error; see the runs of the flow',
+} as const;
+
+/** Notes on a person who counts as sent, because their flow began. */
+export const IG_FLOW_NOTE = {
+  stopped: 'The flow started but stopped with an error; see the runs of the flow',
+  interrupted: 'The flow started, but the sending was interrupted; see the runs of the flow',
 } as const;
 
 const audience = audienceSchema.superRefine((a, ctx) => {
@@ -186,8 +191,9 @@ async function chosenContent(tx: TenantTransaction, accountId: string, { type, i
  * Create an Instagram campaign, now or (backlog 69) for later, and queue its first pass. Recipients are the
  * audience's contacts whose Instagram window is open now, on an account the
  * member may use; each is frozen with its conversation and first name.
+ * `duplicate`: this request id already made a campaign, which is answered as it is, whatever this request asks for.
  */
-export async function createInstagramBroadcast(scope: TenantContext, raw: unknown, now = new Date()): Promise<{ id: string; recipients: number }> {
+export async function createInstagramBroadcast(scope: TenantContext, raw: unknown, now = new Date()): Promise<{ id: string; recipients: number; duplicate?: true }> {
   if (!scope.userId || !scope.role || !hasMinRole(scope.role, 'agent')) throw new ForbiddenError('Campaign creation requires an agent role');
   const input = parse(raw);
   if ((input.content || input.scheduledAt || input.clientRequestId) && !campaignInstagramContentEnabled()) invalid('Instagram campaigns send a text right away');
@@ -202,7 +208,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
       const existing = await existingCampaign(tx, scope.accountId, input.clientRequestId);
       if (!existing) return null;
       const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT total_recipients::int AS n FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${existing.id}::uuid AND channel='instagram'`;
-      return row ? { id: existing.id, recipients: row.n } : invalid('This request id belongs to another campaign');
+      return row ? { id: existing.id, recipients: row.n, duplicate: true as const } : invalid('This request id belongs to another campaign');
     };
     const existing = await again();
     if (existing) return existing;
@@ -260,6 +266,8 @@ interface PendingRow {
   template_params: unknown;
   retry_generation: number;
   opted_out: boolean;
+  /** How the flow an earlier pass began for this person stands; null when none began. */
+  flow_run: string | null;
 }
 
 export interface InstagramPassResult {
@@ -290,22 +298,38 @@ class FlowNotStartedError extends NotDispatchedError {
   constructor(readonly reason: string) { super('Campaign flow not started'); }
 }
 
+const flowStartKey = (recipientId: string) => `campaign:${recipientId}`;
+
+/** SQL: recipient `r` (its contact `c`) is opted out or blocked. */
+const OPTED_OUT = Prisma.sql`(c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
+  -- The chat may have been linked to another contact since: that contact's STOP counts too.
+  OR EXISTS (SELECT 1 FROM conversations v JOIN contacts o ON o.account_id=v.account_id AND o.id=v.contact_id
+    WHERE v.account_id=r.account_id AND v.id=r.conversation_id
+      AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL)))`;
+
 /**
- * Starts the campaign's flow for one person, inside their send intent. One that began is never started again, also when it stopped with
- * an error or staff said that nothing was sent: the run is found by its start id.
+ * Starts the campaign's flow for one person, inside their send intent. Whether it began is read from the run itself (its start key is
+ * written with it), never from the "started" event, which can get lost. Who has a run already does not come here (`flow_run`).
  */
 async function startCampaignFlow(accountId: string, recipientId: string, flow: { id: string; userId: string }, chat: { contactId: string; conversationId: string }): Promise<{ flow: 'started' | 'stopped' }> {
   // Loaded on use: the engine's module graph is large.
   const { startFlowById } = await import('@/lib/flows/engine');
-  const startId = `campaign:${recipientId}`;
+  const startId = flowStartKey(recipientId);
   const began = async () => {
-    const status = await startedRunStatus(accountId, chat.contactId, flow.id, startId);
-    return status && { flow: status === 'failed' ? 'stopped' as const : 'started' as const };
+    const [run] = await tenant(accountId, (tx) => tx.$queryRaw<{ status: string }[]>`SELECT status FROM flow_runs
+      WHERE account_id=${accountId}::uuid AND contact_id=${chat.contactId}::uuid AND start_key=${startId} LIMIT 1`);
+    return run && { flow: run.status === 'failed' ? 'stopped' as const : 'started' as const };
   };
-  const earlier = await began();
-  if (earlier) return earlier;
-  const { outcome } = await startFlowById({ accountId, userId: flow.userId, ...chat, flowId: flow.id, entryLimit: true,
-    message: { kind: 'text', text: '', meta_message_id: startId } });
+  let outcome;
+  try {
+    ({ outcome } = await startFlowById({ accountId, userId: flow.userId, ...chat, flowId: flow.id, entryLimit: true, startKey: startId,
+      message: { kind: 'text', text: '', meta_message_id: startId } }));
+  } catch (error) {
+    // An error after the run was made: it began all the same.
+    const run = await began();
+    if (run) return run;
+    throw error;
+  }
   if (outcome === 'started') return { flow: 'started' };
   const stopped = await began();
   if (stopped) return stopped;
@@ -349,11 +373,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       WHERE ${people} GROUP BY a.id`;
     for (const account of paused) limited.set(account.id, new Date(account.until));
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, ch.instagram_account_id::text AS instagram_account_id, r.template_params, r.retry_generation,
-        (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
-          -- The chat may have been linked to another contact since: that contact's STOP counts too.
-          OR EXISTS (SELECT 1 FROM conversations v JOIN contacts o ON o.account_id=v.account_id AND o.id=v.contact_id
-            WHERE v.account_id=r.account_id AND v.id=r.conversation_id
-              AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL))) AS opted_out
+        ${OPTED_OUT} AS opted_out,
+        (SELECT f.status FROM flow_runs f WHERE f.account_id=r.account_id AND f.contact_id IN (r.contact_id, ch.contact_id)
+          AND f.start_key=${flowStartKey('')} || r.id::text LIMIT 1) AS flow_run
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
         LEFT JOIN conversations ch ON ch.account_id=r.account_id AND ch.id=r.conversation_id
       WHERE ${people}
@@ -396,10 +418,25 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       await markFailed(accountId, row.id, reason, uncertain, code);
       result.failed++;
     };
+    const sentNow = async (mid: string | null, note: string | null = null) => {
+      await tenant(accountId, (tx) => tx.$executeRaw`UPDATE broadcast_recipients SET status='sent', sent_at=COALESCE(sent_at, now()),
+          whatsapp_message_id=COALESCE(${mid}, whatsapp_message_id), error_message=${note}, outcome_uncertain_at=NULL
+        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`);
+      result.sent++;
+    };
+    const intentKey = broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation);
+    // Their flow began in an earlier pass that could not note it (a stopped worker). Before every refusal below: none of them undoes that.
+    if (row.flow_run) {
+      // The campaign's own question is answered; a message of the flow that is unclear has its own line in Needs review.
+      const open = await tenant(accountId, (tx) => tx.$executeRaw`UPDATE outbound_intents SET status='accepted', result=COALESCE(result, '{}'::jsonb), updated_at=now()
+        WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`} AND status IN ('dispatching','unknown')`);
+      await sentNow(null, row.flow_run === 'failed' ? IG_FLOW_NOTE.stopped : open && row.flow_run === 'active' ? IG_FLOW_NOTE.interrupted : null);
+      continue;
+    }
     if (row.opted_out) { await fail(IG_FAILURE.optedOut); continue; }
     // Backlogs 347 and 180: made for people who had not paid, or not completed a form, and this one has since. As in deliverBroadcast.
     const refusal = recheck && await tenant(accountId, (tx) => recheckRefusal(tx, accountId, { recipientId: row.id, recheck,
-      intentKeys: [broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation)] }));
+      intentKeys: [intentKey] }));
     if (refusal) {
       await fail(refusal.message, false, refusal.code);
       continue;
@@ -416,7 +453,13 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
     // Target, window and content are checked before any intent exists, so a refusal never leaves one behind.
     let target;
     try {
-      target = await tenant(accountId, (tx) => loadInstagramTarget(tx, accountId, conversationId));
+      target = await tenant(accountId, async (tx) => {
+        // Again, right before the send: a pass takes a while, and somebody may have sent STOP since it began.
+        const [now] = await tx.$queryRaw<{ opted_out: boolean }[]>`SELECT ${OPTED_OUT} AS opted_out FROM broadcast_recipients r
+          LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id WHERE r.account_id=${accountId}::uuid AND r.id=${row.id}::uuid`;
+        if (now?.opted_out !== false) throw new InstagramError('contact_blocked');
+        return loadInstagramTarget(tx, accountId, conversationId);
+      });
       // Broadcasts use the standard 24-hour window only (no ad or Human Agent extension).
       const last = target.lastCustomerAt?.getTime() ?? NaN;
       if (!(Number.isFinite(last) && ctx.now.getTime() - last < STANDARD_WINDOW_MS)) throw new InstagramError('instagram_window_closed');
@@ -437,16 +480,17 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
     // Limited since the pass began: nobody of this account is tried now.
     if (target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) limited.set(target.instagramAccountId, target.sendsPausedUntil);
     if (limited.has(target.instagramAccountId)) { hold(row); continue; }
-    let mid: string | null;
+    let mid: string | null, note: string | null;
     try {
-      const sent = await dispatchOnce<{ messageId?: string; flow?: 'started' | 'stopped' }>(accountId, broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation),
+      const sent = await dispatchOnce<{ messageId?: string; flow?: 'started' | 'stopped' }>(accountId, intentKey,
         () => (flow ? startCampaignFlow(accountId, row.id, flow, { contactId: sendTarget.contactId, conversationId })
           : !card ? sendInstagramText(sendTarget, message, ctx)
             : 'cards' in card ? sendInstagramCards(sendTarget, card.cards, ctx)
               : sendInstagramButtonTemplate(sendTarget, card.text, card.buttons, ctx)), { retryRejected: true });
-      if (sent?.flow === 'stopped') { await fail(IG_FAILURE.flowStopped); continue; }
       // An intent staff reconciled as sent carries no provider result, and a flow's messages have their own.
       mid = sent?.messageId ?? null;
+      // A flow that stopped has begun: the person may have got its first messages, so they count as sent, never as failed.
+      note = sent?.flow === 'stopped' ? IG_FLOW_NOTE.stopped : null;
     } catch (error) {
       if (error instanceof FlowNotStartedError) { await fail(error.reason); continue; }
       if (error instanceof UncertainDispatchError) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
@@ -476,10 +520,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
           WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
       });
     }
-    await tenant(accountId, (tx) => tx.$executeRaw`UPDATE broadcast_recipients SET status='sent', sent_at=COALESCE(sent_at, now()),
-        whatsapp_message_id=COALESCE(${mid}, whatsapp_message_id), error_message=NULL, outcome_uncertain_at=NULL
-      WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`);
-    result.sent++;
+    await sentNow(mid, note);
   }
   if (result.held.length && (restWaits || scope !== 'pending')) result.heldUntil = new Date(Math.min(...[...limited.values()].map((until) => until.getTime())));
   return result;

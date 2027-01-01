@@ -11,12 +11,14 @@ import { POST as ESTIMATE } from '@/app/api/broadcasts/instagram/estimate/route'
 import { DELETE as CANCEL, PATCH as MOVE } from '@/app/api/broadcasts/[id]/schedule/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
+import { withLeaseScope } from '@/lib/jobs/lease';
+import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { rateLimitStorageKey } from '@/lib/rate-limit';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
-import { IG_FAILURE } from './instagram';
+import { IG_FAILURE, IG_FLOW_NOTE } from './instagram';
 import { INSTAGRAM_CONTENT_KEY } from './instagram-content-flag';
 
 const ENV = { INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '1000000001', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
@@ -26,6 +28,7 @@ const CARDS = { cards: [{ title: 'Red saree', subtitle: 'New', imageUrl: 'https:
 const BUTTON = { text: 'Sale today', buttons: [{ type: 'postback', title: 'Tell me', payload: 'reply:Tell me' }] };
 type Node = [key: string, type: string, config: Record<string, unknown>];
 const SAY: Node[] = [['start', 'start', { next_node_key: 'say' }], ['say', 'send_message', { text: 'From the flow', next_node_key: '' }]];
+const SAY_TWICE: Node[] = [['start', 'start', { next_node_key: 'say' }], ['say', 'send_message', { text: 'First', next_node_key: 'more' }], ['more', 'send_message', { text: 'Second', next_node_key: '' }]];
 const ASK: Node[] = [['start', 'start', { next_node_key: 'ask' }],
   ['ask', 'send_buttons', { text: 'Which one?', buttons: [{ reply_id: 'a', title: 'A', next_node_key: 'end' }] }], ['end', 'end', {}]];
 
@@ -85,13 +88,20 @@ describe.skipIf(!fixtureDatabaseUrls())('what an Instagram campaign sends, and w
       const now = new Date(at.getTime() + round * 3_000);
       const due = await q(`UPDATE jobs SET status='done' WHERE type='broadcast.dispatch' AND status='pending' AND payload->>'broadcastId'=$1 AND run_at <= $2
         RETURNING id::text, type, tenant_id::text, payload, attempts, max_attempts`, [id, now]);
-      for (const job of due) await handleJob({ ...job, lease_token: randomUUID(), lane_key: null });
+      for (const job of due) await withLeaseScope(() => undefined, () => handleJob({ ...job, lease_token: randomUUID(), lane_key: null }), job.id);
     }
   };
   /** Runs the campaign again from the start, as a repeated job or "Retry failed" would. */
   const again = (id: string, scope: 'pending' | 'failed' = 'pending') => handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: a, payload: { broadcastId: id, scope },
     attempts: 1, max_attempts: 5, lease_token: randomUUID(), lane_key: null } as never);
   const states = async (id: string) => Object.fromEntries((await q('SELECT contact_id::text AS c, status, error_message AS m FROM broadcast_recipients WHERE broadcast_id=$1', [id])).map((r) => [r.c, r.m ? `${r.status}: ${r.m}` : r.status]));
+  /** How many people a follow-up to campaign `id` would reach, for those who failed and those who did not get it. */
+  const followUp = async (id: string) => Promise.all(['failed', 'not_received'].map(async (op) => {
+    const segmentId = await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4)', [a, owner.userId, `Segment ${++n}`, JSON.stringify({ conditions: [{ field: 'campaign', broadcastId: id, op }] })]);
+    return new Set((await q('SELECT contact_id::text AS c FROM broadcast_recipients WHERE broadcast_id=$1', [await followUpTo(segmentId)])).map((r) => r.c));
+  }));
+  /** A campaign for later to that segment; it is never sent. Nobody at all: refused, so any id without people. */
+  const followUpTo = async (segmentId: string) => (await create({ audience: { type: 'segment', segmentId }, text: 'Again', scheduledAt: inHours(1) })).body.id ?? randomUUID();
   const statusOf = async (id: string) => (await q('SELECT status FROM broadcasts WHERE id=$1', [id]))[0].status;
   const intents = (id: string) => q('SELECT status FROM outbound_intents WHERE account_id=$1 AND starts_with(idempotency_key, $2) ORDER BY 1', [a, `${a}:broadcast:${id}:`]);
   /** Makes the chosen time of a scheduled campaign come. */
@@ -277,7 +287,7 @@ describe.skipIf(!fixtureDatabaseUrls())('what an Instagram campaign sends, and w
     meta = () => { throw new Error('socket hang up'); };
     await work(id);
     const first = await states(id);
-    expect(first[error.contact]).toBe(`failed: ${IG_FAILURE.flowStopped}`);
+    expect(first[error.contact]).toBe(`sent: ${IG_FLOW_NOTE.stopped}`);
     expect(first[crashed.contact]).toBe(`failed: ${UNCERTAIN_SEND_MESSAGE}`);
     meta = () => Response.json({ message_id: `mid.${randomUUID()}` });
     await again(id, 'failed');
@@ -286,11 +296,93 @@ describe.skipIf(!fixtureDatabaseUrls())('what an Instagram campaign sends, and w
     await q("UPDATE outbound_intents SET status='failed' WHERE idempotency_key=$1", [key]);
     await q('UPDATE broadcast_recipients SET outcome_uncertain_at=NULL WHERE id=$1', [row]);
     await again(id, 'failed');
+    // Also when the log of the run was never written: the run itself says that it began.
+    await q('DELETE FROM flow_run_events WHERE flow_run_id IN (SELECT id FROM flow_runs WHERE flow_id=$1)', [target]);
     await q("UPDATE outbound_intents SET status='failed', result=NULL WHERE idempotency_key=$1", [key]);
     await q("UPDATE broadcast_recipients SET status='failed' WHERE id=$1", [row]);
     await again(id, 'failed');
     expect(asked.map((x) => x.to)).toEqual([error.to, crashed.to]);
     expect((await q('SELECT count(*)::int AS n FROM flow_runs WHERE flow_id=$1', [target]))[0].n).toBe(2);
+  });
+
+  it('a flow that stops counts as sent for everybody, and a follow-up to who failed or did not get it reaches none of them', async () => {
+    const { audience, list } = await people([1, 1]);
+    const id = await made({ audience, content: { type: 'flow', id: await flow(SAY_TWICE) } });
+    // The first message arrives; Instagram refuses the second.
+    meta = () => (asked.at(-1)!.message.text === 'Second' ? Response.json({ error: { code: 100, message: 'refused' } }, { status: 400 }) : Response.json({ message_id: `mid.${randomUUID()}` }));
+    await work(id);
+    // The engine's own "our team will reply" follows; each step went out once.
+    for (const person of list) expect(asked.filter((x) => x.to === person.to).map((x) => x.message.text)).toEqual(['First', 'Second', expect.any(String)]);
+    expect(await states(id)).toEqual(Object.fromEntries(list.map((p) => [p.contact, `sent: ${IG_FLOW_NOTE.stopped}`])));
+    expect(await statusOf(id)).toBe('sent');
+    const reached = await followUp(id);
+    for (const person of list) expect(reached.map((set) => set.has(person.contact))).toEqual([false, false]);
+  });
+
+  it('an unclear first message of a flow waits in Needs review, and deciding on it touches nobody else of the campaign', async () => {
+    const { audience, list } = await people([1, 1, 1]);
+    const id = await made({ audience, content: { type: 'flow', id: await flow(SAY) } });
+    // The third is in another flow, so "Retry failed" would reach them.
+    await q("INSERT INTO flow_runs(account_id,user_id,flow_id,contact_id,conversation_id,status,current_node_key) VALUES($1,$2,$3,$4,$5,'active','ask')", [a, owner.userId, await flow(ASK), list[2].contact, list[2].chat]);
+    meta = () => { throw new Error('socket hang up'); };
+    await work(id);
+    const before = { [list[0].contact]: `sent: ${IG_FLOW_NOTE.stopped}`, [list[1].contact]: `sent: ${IG_FLOW_NOTE.stopped}`, [list[2].contact]: `failed: ${IG_FAILURE.flowBusy}` };
+    expect(await states(id)).toEqual(before);
+    const reached = await followUp(id);
+    for (const person of list) expect(reached.map((set) => set.has(person.contact))).toEqual(person === list[2] ? [true, true] : [false, false]);
+    const ctx = { accountId: a, userId: owner.userId, role: 'owner' as const };
+    const open = async () => (await listNeedsReview(ctx, { kind: 'flow' })).items.filter((i) => list.some((p) => p.contact === i.contact?.id));
+    const items = await open();
+    expect(items.map((i) => [i.reason, i.can_send_again])).toEqual([['outcome_unknown', false], ['outcome_unknown', false]]);
+    const jobs = async () => (await q("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type='broadcast.dispatch'", [a]))[0].n;
+    const count = await jobs();
+    expect(await resolveNeedsReview(ctx, items[0].id, 'send_again')).toMatchObject({ requeued: false });
+    expect(await jobs()).toBe(count);
+    expect((await open()).map((i) => i.id)).toEqual([items[1].id]);
+    await q("UPDATE flow_runs SET status='completed', ended_at=now() WHERE contact_id=$1", [list[2].contact]);
+    await work(id);
+    expect(asked).toHaveLength(2);
+    expect(await states(id)).toEqual(before);
+  });
+
+  it('a flow that began before the worker stopped counts as sent, whatever happened to the person or the flow since', async () => {
+    const { audience, list: [person, other] } = await people([1, 1]);
+    const target = await flow(SAY);
+    const id = await made({ audience, content: { type: 'flow', id: target } });
+    const rows = await q('SELECT id::text AS id, contact_id::text AS c FROM broadcast_recipients WHERE broadcast_id=$1', [id]);
+    const row = rows.find((r) => r.c === person.contact)!.id;
+    await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'dispatching')", [a, `${a}:${broadcastIntentKey(id, row, 'ig')}`]);
+    await q("INSERT INTO flow_runs(account_id,user_id,flow_id,contact_id,conversation_id,status,current_node_key,start_key) VALUES($1,$2,$3,$4,$5,'active','say',$6)", [a, owner.userId, target, person.contact, person.chat, `campaign:${row}`]);
+    await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [person.contact]);
+    await q("UPDATE flows SET status='draft' WHERE id=$1", [target]);
+    await work(id);
+    expect(await states(id)).toEqual({ [person.contact]: `sent: ${IG_FLOW_NOTE.interrupted}`, [other.contact]: `failed: ${IG_FAILURE.flowGone}` });
+    expect(await intents(id)).toEqual([{ status: 'accepted' }]);
+    expect(asked).toEqual([]);
+  });
+
+  it.each(['text', 'card', 'flow'])('who sends STOP while the campaign is going out gets nothing any more (%s)', async (kind) => {
+    const { audience, list } = await people([1, 1]);
+    const id = await made({ audience, ...(kind === 'text' ? { text: 'Hi' } : { content: kind === 'card' ? { type: 'template', id: await template(CARDS) } : { type: 'flow', id: await flow(SAY) } }) });
+    meta = async () => {
+      await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id = ANY($1::uuid[])', [list.filter((p) => p.to !== asked[0].to).map((p) => p.contact)]);
+      return Response.json({ message_id: `mid.${randomUUID()}` });
+    };
+    await work(id);
+    expect(asked).toHaveLength(1);
+    expect(await states(id)).toEqual(Object.fromEntries(list.map((p) => [p.contact, p.to === asked[0].to ? 'sent' : `failed: ${IG_FAILURE.optedOut}`])));
+  });
+
+  it('a changed message after a lost answer makes no second campaign, and the answer says so', async () => {
+    const { audience } = await people([1]);
+    const clientRequestId = randomUUID();
+    const first = await create({ audience, text: 'Hi', clientRequestId });
+    expect(first.body).toEqual({ id: expect.any(String), recipients: 1 });
+    const second = await create({ audience, text: 'Changed', scheduledAt: inHours(2), clientRequestId });
+    expect(second).toEqual({ status: 202, body: { ...first.body, duplicate: true } });
+    await work(first.body.id);
+    expect(asked.map((x) => x.message)).toEqual([{ text: 'Hi' }]);
+    expect((await q('SELECT count(*)::int AS n FROM broadcasts WHERE client_request_id=$1', [clientRequestId]))[0].n).toBe(1);
   });
 
   it('a flow switched off before the time sends nothing, and its own limit per person holds', async () => {

@@ -64,14 +64,14 @@ export function estimateInstagramAudience(audience: AudienceConfig, scheduledAt?
     'Could not count the audience');
 }
 
-/** The last three only with their switch (backlog 69): a server with it off refuses them. */
-export async function createInstagramCampaign(input: { name: string; text: string; audience: AudienceConfig; content?: InstagramContentChoice; scheduledAt?: string; clientRequestId?: string }): Promise<string> {
-  const result = await call<{ id?: unknown }>('/api/broadcasts/instagram', {
+/** The last three only with their switch (backlog 69): a server with it off refuses them. `duplicate`: an earlier try with this request id made the campaign. */
+export async function createInstagramCampaign(input: { name: string; text: string; audience: AudienceConfig; content?: InstagramContentChoice; scheduledAt?: string; clientRequestId?: string }): Promise<{ id: string; duplicate: boolean }> {
+  const result = await call<{ id?: unknown; duplicate?: unknown }>('/api/broadcasts/instagram', {
     method: 'POST',
     body: JSON.stringify({ ...input, audience: audienceBody(input.audience) }),
   }, 'Could not create the campaign');
   if (typeof result.id !== 'string') throw new Error('Campaign creation returned no identifier');
-  return result.id;
+  return { id: result.id, duplicate: result.duplicate === true };
 }
 
 export function pauseCampaign(id: string): Promise<unknown> {

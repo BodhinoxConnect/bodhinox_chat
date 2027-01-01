@@ -496,9 +496,11 @@ function NewBroadcastWizard() {
   async function handleInstagramSend() {
     setIgSending(true);
     try {
-      const id = await createInstagramCampaign({ name: name.trim(), text: igChosen ? '' : text, audience,
+      const { id, duplicate } = await createInstagramCampaign({ name: name.trim(), text: igChosen ? '' : text, audience,
         ...(igExtras ? { clientRequestId: igRequestId, ...(igChosen ? { content: igChosen } : {}), ...(later && igScheduled ? { scheduledAt: igScheduled.toISOString() } : {}) } : {}) });
       await retireDraft().catch(() => undefined);
+      // The answer to an earlier try got lost. A new request id would send to everybody twice, so that campaign opens, and what it does not have is said.
+      if (duplicate) toast.info(tc('wizard.instagramAlreadyMade'));
       router.push(`/broadcasts/${id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('broadcastFailed'));

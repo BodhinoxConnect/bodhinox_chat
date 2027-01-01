@@ -25,7 +25,8 @@
 //     intent is retired and staff send again from the chat. The row of an ad lead waits for it (too_soon): for
 //     STUCK_DISPATCHING_MINUTES after the call Google may still finish it. A campaign recipient goes back to
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
-//     only marked not sent: its key stays taken, so its job can never run it a second time. So is an
+//     only marked not sent: its key stays taken, so its job can never run it a second time. So is a message of a flow
+//     that a job for many people started (servesMany): that job would go over everybody again, never repeat this step. So is an
 //     Instagram post (v3.3-d) or its first comment (v3.3-e); "was sent" queues the job that settles it, and so does "not sent" for a first comment.
 // An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`) and a campaign
 // test send on it (`campaign-test:<template>:...`) ran outside a job (fix-f): "send again" only retires the
@@ -280,9 +281,17 @@ type ListRow = {
   contact_id: string | null; contact_name: string | null; conversation_id: string | null; order_id: string | null; queueable: boolean;
 };
 
-/** The job that claimed the intent and can send again (not a test SMS whose typed number was erased, v2.3-a): recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
+/**
+ * Job `j` serves many people, and the intent `key` is one message of a flow it ran for one of them: queued again it would go over everybody (a
+ * campaign's "Retry failed") and never repeat that message, so "send again" is not offered. Staff write from the chat or replay the run.
+ */
+const servesMany = (key: Prisma.Sql) => Prisma.sql`((j.type = 'broadcast.dispatch' AND ${key} NOT LIKE 'broadcast:%')
+  OR (j.type IN ('sequences.due','automation.schedule','flow.sweep') AND ${key} LIKE 'flow%'))`;
+
+/** The job that claimed the intent and can send again (never one that servesMany, and not a test SMS whose typed number was erased, v2.3-a): recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
 const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WHERE j.tenant_id = ${accountId}::uuid
-  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) AND NOT (j.type = 'sms.send' AND j.payload->'erased' IS NOT NULL) LIMIT 1)`;
+  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) AND NOT (j.type = 'sms.send' AND j.payload->'erased' IS NOT NULL)
+  AND NOT ${servesMany(Prisma.sql`x.k`)} LIMIT 1)`;
 
 /** The job of an SMS a flow sent (v2.3-b): the flow's own job never sends it a second time, this one does. */
 const FLOW_SMS_JOB = (accountId: string, key: Prisma.Sql) => Prisma.sql`(SELECT j.id FROM sms_messages fm JOIN jobs j ON j.tenant_id = fm.account_id AND j.dedupe_key = 'sms:' || fm.id
@@ -409,6 +418,9 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
     const key = parseReviewKey(row.k);
     if (action === 'send_again' && key.kind === 'lead_sheet' && row.fresh) throw new NeedsReviewError('too_soon', 409);
     let requeued = false;
+    // An SMS of a flow has a job of its own, which sends it again.
+    const [{ shared }] = await tx.$queryRaw<{ shared: boolean }[]>(Prisma.sql`SELECT ${FLOW_SMS_JOB(accountId, Prisma.sql`${row.k}`)} IS NULL
+      AND EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id = ${accountId}::uuid AND j.id = ${row.job_id}::uuid AND ${servesMany(Prisma.sql`${row.k}::text`)}) AS shared`);
     // v3.3-e: the admin role may not write the result on the post; either answer is stored by this job, which never sends.
     if (row.k.startsWith('ig-first-comment:') && key.ref1) await queueFirstCommentTx(tx, accountId, key.ref1, row.id);
 
@@ -440,7 +452,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'not_sent' })
           .catch((error) => { if (!(error instanceof ReconcileError)) throw error; });
       }
-    } else if (keepsKey(key.kind) || answeredFromChat(row.k)) {
+    } else if (keepsKey(key.kind) || answeredFromChat(row.k) || shared) {
       // A cancel in Shopify is never sent again from here: an admin asks anew on the order page.
       // An Instagram comment action (igp-d) runs once. Its key stays taken: a job still pending or running then
       // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
