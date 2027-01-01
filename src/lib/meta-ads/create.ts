@@ -24,7 +24,7 @@ import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
-import { adAccountCurrencyTx } from './accounts';
+import { adAccountCurrencyTx, spendLimitTx, type LoginLimit } from './accounts';
 import { holdsAdAccountSql, loadActiveConnectionTx, markLoginInvalidTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
 import { exceedsCap, windowRange } from './run-times';
 import { moneyMatchesMeta } from './currency';
@@ -488,7 +488,7 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
   if (input.lifetimeBudgetMinor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
   if (input.sales && !adSalesGoalEnabled()) throw new MetaAdsError('invalid_request');
   if (input.sales && !(await listPixelsForAd(actor, input.adAccountId)).some((p) => p.id === input.sales!.pixelId)) throw new MetaAdsError('pixel_not_available');
-  const pageId = input.pageId ? await checkedPage(actor, input.adAccountId, input.pageId, input.kind) : null;
+  const chosenPage = input.pageId ? await checkedPage(actor, input.adAccountId, input.pageId, input.kind) : null;
   return worker(actor.accountId, async (tx) => {
     const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null; budget_cap_needed: boolean }[]>`
       SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor, budget_cap_needed FROM meta_ad_connections
@@ -498,7 +498,10 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
     if (conn.status === 'token_invalid') throw new MetaAdsError('token_invalid');
     if (conn.status !== 'active' || !conn.page_id) throw new MetaAdsError('not_connected');
     if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
-    if (conn.budget_cap_needed) throw new MetaAdsError('limit_needed');
+    const limit = await spendLimitTx(tx, actor.accountId, input.adAccountId, conn);
+    if (limit.needed) throw new MetaAdsError('limit_needed');
+    // The login's first Page needs no choice; any other chosen one is used as chosen.
+    const pageId = chosenPage === conn.page_id ? null : chosenPage;
     const [account] = await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
@@ -510,7 +513,7 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
       if (form?.page_id && form.page_id !== (pageId ?? conn.page_id)) throw new MetaAdsError('invalid_choice');
     }
     const start = new Date(input.startTime);
-    const refusal = budgetRefusal(conn.max_daily_budget_minor, {
+    const refusal = budgetRefusal(limit.cap, {
       daily_budget_minor: input.dailyBudgetMinor === null ? null : BigInt(input.dailyBudgetMinor),
       lifetime_budget_minor: input.lifetimeBudgetMinor === null ? null : BigInt(input.lifetimeBudgetMinor),
       run_times: input.runTimes, start_time: start, end_time: input.endTime ? new Date(input.endTime) : null,
@@ -728,8 +731,9 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
       const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:adcreate:${draftId}:${step}`}`;
       const conn = await loadActiveConnectionTx(tx, accountId, { adAccountId: draft.ad_account_id });
-      const [limit] = await tx.$queryRaw<{ cap: bigint | null; needed: boolean }[]>`SELECT max_daily_budget_minor AS cap, budget_cap_needed AS needed FROM meta_ad_connections
+      const [login] = await tx.$queryRaw<LoginLimit[]>`SELECT id::text AS id, max_daily_budget_minor, budget_cap_needed FROM meta_ad_connections
         WHERE account_id=${accountId}::uuid AND id=${conn?.id ?? null}::uuid`;
+      const limit = login && await spendLimitTx(tx, accountId, draft.ad_account_id, login);
       return { draft, step, cap: limit?.cap ?? null, capNeeded: limit?.needed === true, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
     });
     if (!state) return;
@@ -1004,7 +1008,7 @@ export async function estimateAdReach(actor: MetaAdsActor, input: AdReachInput):
 // Duplicate and A/B variant (admin)
 
 /** The connection checks every new ad needs, for the login that holds its ad account, inside the caller's worker transaction. */
-async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string, adAccountId: string): Promise<{ id: string; max_daily_budget_minor: bigint | null }> {
+async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string, adAccountId: string): Promise<{ id: string; cap: bigint | null }> {
   const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null; budget_cap_needed: boolean; holds: boolean }[]>`
     SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor, budget_cap_needed, ${holdsAdAccountSql(accountId, adAccountId)} AS holds FROM meta_ad_connections
     WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at LIMIT 1 FOR UPDATE`;
@@ -1014,8 +1018,9 @@ async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string,
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
   // Its ad account is no longer linked: no other login makes the ad.
   if (!conn.holds) throw new MetaAdsError('invalid_choice');
-  if (conn.budget_cap_needed) throw new MetaAdsError('limit_needed');
-  return conn;
+  const limit = await spendLimitTx(tx, accountId, adAccountId, conn);
+  if (limit.needed) throw new MetaAdsError('limit_needed');
+  return { id: conn.id, cap: limit.cap };
 }
 
 const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string) =>
@@ -1039,7 +1044,7 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
     if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     if (source.lifetime_budget_minor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
     if (source.sales_pixel_id && !adSalesGoalEnabled()) throw new MetaAdsError('invalid_request');
-    const refusal = budgetRefusal(conn.max_daily_budget_minor, source);
+    const refusal = budgetRefusal(conn.cap, source);
     if (refusal) throw new MetaAdsError(refusal);
     const name = `${source.name} (copy)`.slice(0, 200);
     const [row] = await tx.$queryRaw<DraftRow[]>`
@@ -1167,12 +1172,10 @@ export async function listPixelsForAd(actor: MetaAdsActor, adAccountId: string):
   }
 }
 
-/** A Page other than the login's first one: one the login manages, and a connected one for the kinds that need that. */
-async function checkedPage(actor: MetaAdsActor, adAccountId: string, pageId: string, kind: AdKind): Promise<string | null> {
-  const pages = await listAdPages(actor, adAccountId);
-  const page = pages.find((p) => p.id === pageId);
+/** The chosen Page: one the login manages now, and a connected one for the kinds that need that. */
+async function checkedPage(actor: MetaAdsActor, adAccountId: string, pageId: string, kind: AdKind): Promise<string> {
+  const page = (await listAdPages(actor, adAccountId)).find((p) => p.id === pageId);
   if (!page) throw new MetaAdsError('invalid_choice');
-  if (page.first || (page.connected && !pages.some((p) => p.first))) return null;
   if (!page.connected && CONNECTED_PAGE_KINDS.includes(kind)) throw new MetaAdsError('invalid_choice');
   return page.id;
 }

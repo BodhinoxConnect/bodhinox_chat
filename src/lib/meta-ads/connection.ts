@@ -30,6 +30,7 @@ import {
 } from './graph';
 import { handOverPrimaryTx, setPrimaryAdAccountTx } from './accounts';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 export interface MetaAdsActor {
   accountId: string;
@@ -332,8 +333,8 @@ export function pickLogin<T extends { id: string; status: string }>(live: T[], c
   return connected[0] ?? live[0] ?? null;
 }
 
-/** One connect at a time per workspace, until the transaction ends: "one login" and "one pending" hold without an index. */
-const lockLoginsTx = (tx: TenantTransaction, accountId: string) =>
+/** One connect (or change of the daily limit) at a time per workspace, until the transaction ends: "one login" and "one pending" hold without an index. Before any row lock. */
+export const lockLoginsTx = (tx: TenantTransaction, accountId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`meta-login:${accountId}`}, 0))`;
 
 /** The workspace holding this Page for lead forms, as a login's first or a further Page. Held until the transaction ends, so two connects of one Page are decided one after the other. */
@@ -570,20 +571,25 @@ export async function subscribeFurtherPage(actor: MetaAdsActor, id: string, scop
     WHERE account_id=${actor.accountId}::uuid AND id=${id}::uuid`);
 }
 
-/** Gives up one Page's lead webhook; `endingId` is its row. A dead token is no reason to keep it, no answer from Meta is. */
+/** Meta says this user may not manage the Page (any more), or the Page is gone: codes 10, 100 and 200 to 299. Trying again cannot help. */
+const pageLost = (error: unknown) => error instanceof MetaApiError && error.code !== null && error.httpStatus < 500 && !isMetaThrottle(error)
+  && (error.code === 10 || error.code === 100 || (error.code >= 200 && error.code < 300));
+
+/** Gives up one Page's lead webhook; `endingId` is its row. A dead token or a Page the user lost is no reason to keep it, no answer from Meta is. */
 export async function releaseLeads(actor: MetaAdsActor, pageId: string, tokenEnc: string, endingId: string): Promise<void> {
   try {
     await releasePageFor(actor.accountId, { pageId, pageToken: decrypt(tokenEnc) }, 'leads', endingId);
   } catch (error) {
     console.error('[meta-ads] Page unsubscribe failed', metaErrorCode(error) ?? 'unknown');
-    if (!isMetaTokenInvalid(error)) throw new MetaAdsError('revoke_failed');
+    if (!isMetaTokenInvalid(error) && !pageLost(error)) throw new MetaAdsError('revoke_failed');
   }
 }
 
 /**
  * Gives up the lead webhook of its Pages, clears the tokens and marks the connection
  * disconnected. If Meta cannot be reached the connection is kept and the admin
- * retries (502 revoke_failed). A pending or token_invalid connection is
+ * retries (502 revoke_failed); a Page given up before that is stored as such and not asked about again (its leads come with
+ * the hourly sync while the login stays). A pending or token_invalid connection is
  * disconnected without a Meta call (that token cannot revoke anything).
  * Works while the feature is off or unconfigured, so an admin can always clear
  * the stored tokens: the Page unsubscribe is then skipped (the page webhook
@@ -605,7 +611,12 @@ export async function disconnect(actor: MetaAdsActor, connectionId: string | nul
     if (current.page_subscribed_at && current.page_id && current.page_token_enc)
       subscribed.unshift({ id: current.id, page_id: current.page_id, page_token_enc: current.page_token_enc });
     if (!metaAdsConfig()) unsubscribeSkipped = subscribed.length > 0;
-    else for (const page of subscribed) await releaseLeads(actor, page.page_id, page.page_token_enc, page.id);
+    else for (const page of subscribed) {
+      await releaseLeads(actor, page.page_id, page.page_token_enc, page.id);
+      await asWorker(actor, (tx) => page.id === current.id
+        ? tx.$executeRaw`UPDATE meta_ad_connections SET page_subscribed_at=NULL, updated_at=now() WHERE account_id=${actor.accountId}::uuid AND id=${page.id}::uuid AND status='active'`
+        : tx.$executeRaw`UPDATE meta_ad_pages SET subscribed_at=NULL WHERE account_id=${actor.accountId}::uuid AND id=${page.id}::uuid`);
+    }
   }
   const row = await asWorker(actor, async (tx) => {
     await lockLoginsTx(tx, actor.accountId);

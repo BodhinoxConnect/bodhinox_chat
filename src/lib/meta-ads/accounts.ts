@@ -63,6 +63,28 @@ export async function adAccountCurrencyTx(tx: TenantTransaction, accountId: stri
   return row?.currency ?? null;
 }
 
+/** A login's own daily limit as stored: the number and whether it still needs one. */
+export interface LoginLimit { id: string; max_daily_budget_minor: bigint | null; budget_cap_needed: boolean }
+
+/**
+ * The daily limit for what this ad account spends. The number belongs to a currency (setBudgetCap), so it is the one of the
+ * ad account's own currency, never the login's when that is another one; without a number for it while the workspace has any,
+ * it is `needed` and nothing new may be spent. While several logins are off: the login's own number, as before.
+ * Call it after the login's row is locked where a limit set at the same moment must not be missed.
+ */
+export async function spendLimitTx(tx: TenantTransaction, accountId: string, adAccountId: string | null, login: LoginLimit): Promise<{ cap: bigint | null; needed: boolean }> {
+  if (!metaAdsMultiLoginEnabled()) return { cap: login.max_daily_budget_minor, needed: login.budget_cap_needed };
+  const [row] = await tx.$queryRaw<{ cap: bigint | null; limited: boolean }[]>`
+    WITH live AS (SELECT id, ad_account_currency AS currency, max_daily_budget_minor AS cap, budget_cap_needed AS needed FROM meta_ad_connections
+      WHERE account_id=${accountId}::uuid AND status IN ('active','token_invalid')),
+    spending AS (SELECT CASE WHEN a.ad_account_id IS NULL THEN live.currency ELSE a.currency END AS currency FROM live
+      LEFT JOIN meta_ad_accounts a ON a.account_id=${accountId}::uuid AND a.ad_account_id=${adAccountId}::text WHERE live.id=${login.id}::uuid)
+    SELECT min(live.cap) FILTER (WHERE live.currency IS NOT DISTINCT FROM spending.currency) AS cap,
+      COALESCE(bool_or(live.cap IS NOT NULL OR live.needed), false) AS limited FROM live CROSS JOIN spending`;
+  const cap = row?.cap ?? null;
+  return { cap, needed: cap === null && row?.limited === true };
+}
+
 const liveConnections = (accountId: string) => Prisma.sql`SELECT id FROM meta_ad_connections
   WHERE account_id=${accountId}::uuid AND status<>'disconnected'`;
 

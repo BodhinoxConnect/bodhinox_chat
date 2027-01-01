@@ -97,6 +97,14 @@ describe('answers', () => {
     expect(leadIdentity([{ name: 'first_name', values: ['A'] }, { name: 'last_name', values: ['B'] }, { name: 'email', values: ['a@b.co'] },
       { name: 'phone_number', values: ['9876543210'] }])).toEqual({ phone: null, name: 'A B', email: 'a@b.co' });
   });
+
+  it('a chosen country completes its own numbers only; one it cannot have is read as without a choice', () => {
+    const phone = (value: string, country: string | null = '91') => leadIdentity([{ name: 'phone_number', values: [value] }], country).phone;
+    expect([phone('98765 43210'), phone('098765 43210'), phone('919876543210')]).toEqual(Array(3).fill('919876543210'));
+    expect([phone('447911123456'), phone('14155551212'), phone('0000000000')]).toEqual([null, null, null]);
+    expect(phone('123456', '1')).toBeNull();
+    for (const written of ['+44 7911 123456', '+91 12345678']) expect(phone(written)).toBe(phone(written, null));
+  });
 });
 
 describe('parseLeadsFilter', () => {
@@ -415,7 +423,7 @@ describe('review fixes', () => {
       await handleLeadsSyncJob(ACCOUNT, { connectionId: CONNECTION, since: 1, formId: '1000', after: null });
       expect(h.listFormLeads).not.toHaveBeenCalled();
       expect(h.executeRaw).not.toHaveBeenCalled();
-      for (const bad of [{ since: 1 }, { connectionId: CONNECTION, since: 1, formId: '1', after: 'a b' }, { connectionId: CONNECTION, since: -1, formId: '1', after: null }])
+      for (const bad of [{ since: 1 }, { connectionId: CONNECTION, since: 1, formId: '1', after: 'a b' }, { connectionId: CONNECTION, since: -1, formId: '1', after: null }, { connectionId: CONNECTION, since: 1, formId: '1', after: null, until: 'x' }])
         expect(() => parseSyncResume(bad)).toThrow('Invalid job payload');
       expect(parseSyncResume({})).toBeNull();
     });

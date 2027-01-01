@@ -59,7 +59,8 @@ vi.mock('./graph', async (original) => {
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { listPages } from './graph';
+import { listFormLeads, listPages } from './graph';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { addAdAccount, listAvailableAdAccounts, listLinkedAdAccounts, removeAdAccount, setPrimaryAdAccountTx } from './accounts';
 import { handleCapiEventJob, queueConversionEventTx } from './capi';
@@ -292,6 +293,7 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
 
   it('each currency has its own number, and it is never guessed which one is meant', async () => {
     await q("UPDATE meta_ad_connections SET ad_account_currency='USD' WHERE id=$1", [second]);
+    await q("UPDATE meta_ad_accounts SET currency='USD' WHERE ad_account_id=$1", [Y.adAccount]);
     expect(await failure(setBudgetCap(asA, 500))).toBe('invalid_request');
     expect(await failure(setBudgetCap(asA, 500, 'EUR'))).toBe('invalid_request');
     expect(await failure(setBudgetCap(asB, 500, 'USD'))).toBe('not_connected');
@@ -301,6 +303,119 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     await setBudgetCap(asA, 5000, 'USD');
     expect((await rows()).map((r) => r.cap)).toEqual(['500', '5000']);
     expect([await failure(requestAdCreate(asA, input(X.adAccount))), await failure(requestAdCreate(asA, input(Y.adAccount)))]).toEqual(['over_budget_cap', 'resolved']);
+  });
+
+  it('the limit is the one of the currency that is spent, also for a further ad account of a login', async () => {
+    const ownCampaign = `77${seed}`;
+    await q("INSERT INTO meta_ad_accounts(account_id,connection_id,ad_account_id,currency,is_primary) VALUES($1,$2,$3,'USD',false)", [accountA, first, extra]);
+    await q("INSERT INTO meta_ad_objects(account_id,connection_id,ad_account_id,level,object_id,name,status,daily_budget_minor) VALUES($1,$2,$3,'campaign',$4,'C','PAUSED',1000)", [accountA, first, extra, ownCampaign]);
+    const change = (field: 'status' | 'daily_budget', value: string) => failure(requestAdChange(asA, { objectId: ownCampaign, field, value }));
+    const create = (adAccount: string) => failure(requestAdCreate(asA, input(adAccount)));
+    const source = await requestAdCreate(asA, input(extra)); // no limit yet
+    const waiting = await requestAdCreate(asA, input(extra));
+    await setBudgetCap(asA, 500000);
+    expect([await create(extra), await change('status', 'ACTIVE'), await change('daily_budget', '1001'), await failure(duplicateAdDraft(asA, source.id))]).toEqual(Array(4).fill('limit_needed'));
+    expect([await change('daily_budget', '900'), await create(X.adAccount), await create(Y.adAccount)]).toEqual(Array(3).fill('resolved'));
+    await handleAdCreateJob(accountA, { draftId: waiting.id }, attempt);
+    expect(calls.list).toEqual([]);
+    expect(await q('SELECT status, last_error_code FROM meta_ad_drafts WHERE id=$1', [waiting.id])).toEqual([{ status: 'failed', last_error_code: 'limit_needed' }]);
+    // A number named for a currency no login has as its main one is not stored as the other currency's.
+    expect(await failure(setBudgetCap(asA, 5, 'USD'))).toBe('invalid_request');
+    expect((await rows()).map((r) => r.cap)).toEqual(['500000', '500000']);
+    // Switch off: the login's own number, as before.
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = '';
+    expect(await create(extra)).toBe('resolved');
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
+    // Another login with that currency as its main one: its number counts here too.
+    await q("UPDATE meta_ad_connections SET ad_account_currency='USD' WHERE id=$1", [second]);
+    await q("UPDATE meta_ad_accounts SET currency='USD' WHERE ad_account_id=$1", [Y.adAccount]);
+    await setBudgetCap(asA, 900, 'USD');
+    expect([await create(extra), await change('status', 'ACTIVE'), await create(X.adAccount)]).toEqual(['over_budget_cap', 'over_budget_cap', 'resolved']);
+    await setBudgetCap(asA, 1000, 'USD');
+    expect([await create(extra), await change('status', 'ACTIVE')]).toEqual(['resolved', 'resolved']);
+  });
+
+  it('a first limit and a login being finished never miss each other, whichever comes first', async () => {
+    calls.usd = Z.adAccount;
+    await q("UPDATE meta_ad_connections SET meta_user_id=CASE WHEN id=$2 THEN '5001' ELSE '5002' END WHERE account_id=$1", [accountA, first]);
+    const waiting = async (n: number, or: () => boolean = () => false) => {
+      for (let i = 0; i < 200; i++) {
+        if (or() || (await q('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0].n >= n) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error('nobody waits');
+    };
+    const finish = () => finishConnection(asA, { adAccountId: Z.adAccount, pageId: Z.page });
+    const check = async () => {
+      expect((await rows()).map((r) => r.cap)).toEqual(['500', '500', null]);
+      // Stored, too: it has to outlive the logins with the number, and holds with the switch off.
+      expect((await q('SELECT budget_cap_needed AS n FROM meta_ad_connections WHERE account_id=$1 ORDER BY created_at', [accountA])).map((r) => r.n)).toEqual([false, false, true]);
+      expect(await failure(requestAdCreate(asA, input(Z.adAccount)))).toBe('limit_needed');
+    };
+    // The limit first: it waits for a row after it has read which logins there are.
+    await q('BEGIN');
+    await q('SELECT 1 FROM meta_ad_connections WHERE id=$1 FOR UPDATE', [first]);
+    const limit = setBudgetCap(asA, 500);
+    await waiting(1);
+    let done = false;
+    const login = startConnection(asA, 'third').then(finish).finally(() => { done = true; });
+    await waiting(2, () => done);
+    await q('COMMIT');
+    await Promise.all([limit, login]);
+    await check();
+    // The login first: it waits for its Page, with its own row not finished yet.
+    await q('DELETE FROM meta_ad_accounts WHERE ad_account_id=$1', [Z.adAccount]);
+    await q('DELETE FROM meta_ad_drafts WHERE account_id=$1', [accountA]);
+    await q('DELETE FROM meta_ad_connections WHERE account_id=$1 AND NOT id = ANY($2::uuid[])', [accountA, [first, second]]);
+    await setBudgetCap(asA, null);
+    await startConnection(asA, 'third');
+    await q('BEGIN');
+    await q('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`meta-lead-page:${Z.page}`]);
+    const finishing = finish();
+    await waiting(1);
+    const late = setBudgetCap(asA, 500).catch((e) => e);
+    await waiting(2);
+    await q('COMMIT');
+    await finishing;
+    // By now there are two currencies, so the number without one is refused instead of being given to the new login as well.
+    expect(await late).toMatchObject({ code: 'invalid_request' });
+    await setBudgetCap(asA, 500, 'INR');
+    await check();
+  });
+
+  it('clearing the limits of all currencies, in either order, leaves none blocked', async () => {
+    await q("UPDATE meta_ad_connections SET ad_account_currency='USD' WHERE id=$1", [second]);
+    await q("UPDATE meta_ad_accounts SET currency='USD' WHERE ad_account_id=$1", [Y.adAccount]);
+    const both = async () => [await failure(requestAdCreate(asA, input(X.adAccount))), await failure(requestAdCreate(asA, input(Y.adAccount)))];
+    for (const [one, other, left] of [['INR', 'USD', ['limit_needed', 'resolved']], ['USD', 'INR', ['resolved', 'limit_needed']]] as const) {
+      await setBudgetCap(asA, 5000, 'INR');
+      await setBudgetCap(asA, 5000, 'USD');
+      await setBudgetCap(asA, null, one);
+      expect(await both()).toEqual(left);
+      await setBudgetCap(asA, null, other);
+      expect(await both()).toEqual(['resolved', 'resolved']);
+    }
+    // The same when the other currency never had a number.
+    await setBudgetCap(asA, 5000, 'INR');
+    expect(await both()).toEqual(['resolved', 'limit_needed']);
+    await setBudgetCap(asA, null, 'INR');
+    expect(await both()).toEqual(['resolved', 'resolved']);
+  });
+
+  it('a resume or raise asked for before the limit is not sent once its currency needs one; pausing and lowering are', async () => {
+    await q("UPDATE meta_ad_connections SET ad_account_currency='USD' WHERE id=$1", [second]);
+    await q("UPDATE meta_ad_accounts SET currency='USD' WHERE ad_account_id=$1", [Y.adAccount]);
+    const objects = ['a', 'b', 'c', 'd'].map((_, i) => `77${seed}${i}`);
+    for (const [i, id] of objects.entries()) await q("INSERT INTO meta_ad_objects(account_id,connection_id,ad_account_id,level,object_id,name,status,daily_budget_minor) VALUES($1,$2,$3,'campaign',$4,'C',$5,1000)", [accountA, second, Y.adAccount, id, i ? 'ACTIVE' : 'PAUSED']);
+    const asked = [];
+    for (const [i, field, value] of [[0, 'status', 'ACTIVE'], [1, 'daily_budget', '1001'], [2, 'daily_budget', '900'], [3, 'status', 'PAUSED']] as const)
+      asked.push((await requestAdChange(asA, { objectId: objects[i], field, value })).id);
+    const own = await requestAdChange(asA, { objectId: X.campaign, field: 'daily_budget', value: '1200' });
+    await setBudgetCap(asA, 5000, 'INR');
+    for (const changeId of [...asked, own.id]) await handleAdChangeJob(accountA, { changeId }, attempt);
+    expect(calls.list).toEqual([['update', objects[2], 'second-user'], ['update', objects[3], 'second-user'], ['update', X.campaign, 'first-user']]);
+    const status = new Map((await q('SELECT id::text AS id, status FROM meta_ad_changes WHERE account_id=$1', [accountA])).map((r) => [r.id, r.status]));
+    expect([...asked, own.id].map((id) => status.get(id))).toEqual(['failed', 'failed', 'applied', 'applied', 'applied']);
   });
 
   it('two connects at once leave one pending login', async () => {
@@ -566,6 +681,75 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect(vi.mocked(releasePageFor).mock.calls.map(([, page]) => page.pageId)).toEqual([P.page]);
     expect(await q('SELECT 1 FROM meta_ad_pages WHERE account_id=$1', [accountA])).toEqual([]);
     expect(await ownerOf(P.page)).toBeNull();
+  });
+
+  it('a Page the user lost holds up neither its removal nor the end of the login; what is given up is not asked for twice', async () => {
+    const answer = (...errors: (MetaApiError | null)[]) => { for (const error of errors) vi.mocked(releasePageFor).mockImplementationOnce(async () => { if (error) throw error; }); };
+    const error = (httpStatus: number, code: number | null) => new MetaApiError('x', { httpStatus, code });
+    const asked = () => vi.mocked(releasePageFor).mock.calls.splice(0).map(([, page]) => page.pageId);
+    const subscribed = async () => (await listLinkedPages(asA)).filter((p) => p.connectionId === second).map((p) => [p.pageId, p.subscribed]);
+    for (const code of [10, 100, 200]) {
+      await addPage(asA, P.page, second);
+      for (const temporary of [error(503, null), error(500, 200), error(400, 4)]) {
+        answer(temporary);
+        expect(await failure(removePage(asA, P.page))).toBe('revoke_failed');
+      }
+      answer(error(403, code));
+      expect((await removePage(asA, P.page)).map((p) => p.pageId)).toEqual([X.page, Y.page]);
+    }
+    await addPage(asA, P.page, second);
+    await q('UPDATE meta_ad_connections SET page_subscribed_at=now() WHERE id=$1', [second]);
+    asked();
+    answer(null, error(503, null));
+    expect(await failure(disconnect(asA, second))).toBe('revoke_failed');
+    expect(asked()).toEqual([Y.page, P.page]);
+    expect(await subscribed()).toEqual([[Y.page, false], [P.page, true]]);
+    answer(error(403, 10));
+    expect(await disconnect(asA, second)).toMatchObject({ id: second, status: 'disconnected' });
+    expect(asked()).toEqual([P.page]);
+    expect(await q('SELECT 1 FROM meta_ad_pages WHERE account_id=$1', [accountA])).toEqual([]);
+  });
+
+  it('a further Page whose reading went on in a job that code from before ended is read from before again', async () => {
+    await addPage(asA, P.page, second);
+    const before = '2026-12-01T10:00:00.000Z';
+    await q('UPDATE meta_ad_pages SET leads_synced_at=$2 WHERE page_id=$1', [P.page, before]);
+    await q('DELETE FROM jobs WHERE tenant_id=$1', [accountA]);
+    const original = vi.mocked(listFormLeads).getMockImplementation()!;
+    const synced = async () => (await q('SELECT leads_synced_at FROM meta_ad_pages WHERE page_id=$1', [P.page]))[0].leads_synced_at.toISOString();
+    const more = async () => (await q("SELECT payload FROM jobs WHERE tenant_id=$1 AND payload ? 'pageId' ORDER BY created_at, id", [accountA])).map((r) => r.payload);
+    try {
+      vi.mocked(listFormLeads).mockImplementation(async (form) => ({ leads: [], nextCursor: form === `6${P.page}` ? 'more' : null }));
+      await handleLeadsSyncJob(accountA, {});
+      expect(await synced()).toBe(before);
+      // The old worker takes that job, knows no such Page and ends it. The next run starts at the same time again and goes on.
+      await q("UPDATE jobs SET status='done' WHERE tenant_id=$1", [accountA]);
+      await handleLeadsSyncJob(accountA, {});
+      const jobs = await more();
+      expect(jobs).toHaveLength(2);
+      expect(jobs[1]).toMatchObject({ pageId: P.page, since: jobs[0].since });
+      vi.mocked(listFormLeads).mockImplementation(async () => ({ leads: [], nextCursor: null }));
+      await handleLeadsSyncJob(accountA, jobs[1]);
+      expect(await synced()).toBe(new Date(jobs[1].until).toISOString());
+      await handleLeadsSyncJob(accountA, jobs[0]); // late: never back
+      expect(await synced()).toBe(new Date(jobs[1].until).toISOString());
+    } finally {
+      vi.mocked(listFormLeads).mockImplementation(original);
+    }
+  });
+
+  it('with the first Page of a login lost, an ad runs from the chosen further Page or not at all', async () => {
+    await addPage(asA, P.page, second);
+    const own = USERS.second.pages;
+    const pageOf = async (pageId: string) => (await q('SELECT page_id FROM meta_ad_drafts WHERE id=$1', [(await requestAdCreate(asA, { ...input(Y.adAccount), pageId })).id]))[0].page_id;
+    expect([await pageOf(Y.page), await pageOf(P.page)]).toEqual([Y.page, P.page]);
+    USERS.second.pages = [P.page];
+    try {
+      expect(await pageOf(P.page)).toBe(P.page);
+      expect(await failure(pageOf(Y.page))).toBe('invalid_choice');
+    } finally {
+      USERS.second.pages = own;
+    }
   });
 
   it('code from before that ends a login leaves no Page and no token behind', async () => {

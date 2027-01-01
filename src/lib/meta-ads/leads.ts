@@ -22,7 +22,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { csvCell, MAX_EXPORT_ROWS } from '@/lib/audience/export';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
-import { normalizePhone, parseImportPhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
+import { impossibleNumber, normalizePhone, parseImportPhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsMultiLoginEnabled, missingScopes } from './config';
@@ -187,12 +187,14 @@ const answer = (fields: MetaLeadField[], ...names: string[]): string | null => {
 
 /**
  * Phone, name and email answers from Meta's standard lead form keys. A number without a country code counts only with the
- * `countryCode` an admin chose for the lead's Page; its country is never guessed.
+ * `countryCode` an admin chose for the lead's Page; its country is never guessed. One that cannot be a number of that country
+ * (it already begins with another country's code, say) is read as without a choice.
  */
 export function leadIdentity(fields: MetaLeadField[], countryCode: string | null = null): { phone: string | null; name: string | null; email: string | null } {
   const phoneRaw = answer(fields, 'phone_number', 'phone', 'mobile_number', 'whatsapp_number')
     ?? fields.find((f) => /phone|mobile|whatsapp/i.test(f.name))?.values[0] ?? null;
-  const phone = countryCode ? parseImportPhone(phoneRaw, countryCode) : parseInternationalPhone(phoneRaw);
+  const national = countryCode ? parseImportPhone(phoneRaw, countryCode) : null;
+  const phone = national && !impossibleNumber(national) ? national : parseInternationalPhone(phoneRaw);
   const full = answer(fields, 'full_name', 'name');
   const parts = [answer(fields, 'first_name'), answer(fields, 'last_name')].filter(Boolean).join(' ').trim();
   const name = (full ?? (parts || null))?.slice(0, 200) ?? null;
@@ -336,18 +338,19 @@ export async function handleLeadgenFetchJob(accountId: string, payload: Record<s
     (tx) => storeFetchedLeadTx(tx, accountId, connection.id, state.lead!.page_id ?? connection.pageId, lead), worker);
 }
 
-interface SyncResume { connectionId: string; since: number; formId: string; after: string | null; /** Only for a further Page of the login. */ pageId?: string }
+interface SyncResume { connectionId: string; since: number; formId: string; after: string | null; /** Only for a further Page of the login, with when its scheduled run began. */ pageId?: string; until?: number }
 
 /** A continuation payload, or null for a scheduled run ({}). Anything else is rejected. */
 export function parseSyncResume(payload: Record<string, unknown>): SyncResume | null {
   if (!payload || Object.keys(payload).length === 0) return null;
-  const { connectionId, since, formId, after, pageId } = payload;
+  const { connectionId, since, formId, after, pageId, until } = payload;
   if (typeof connectionId !== 'string' || !UUID.test(connectionId)
     || typeof since !== 'number' || !Number.isSafeInteger(since) || since <= 0
     || typeof formId !== 'string' || !META_ID.test(formId)
     || !(pageId === undefined || (typeof pageId === 'string' && META_ID.test(pageId)))
+    || !(until === undefined || (typeof until === 'number' && Number.isSafeInteger(until) && until > 0))
     || !(after === null || (typeof after === 'string' && GRAPH_CURSOR.test(after)))) throw new Error('Invalid job payload');
-  return { connectionId, since, formId, after, ...(pageId === undefined ? {} : { pageId }) };
+  return { connectionId, since, formId, after, ...(pageId === undefined ? {} : { pageId }), ...(until === undefined ? {} : { until }) };
 }
 
 /**
@@ -356,6 +359,8 @@ export function parseSyncResume(payload: Record<string, unknown>): SyncResume | 
  * leads_synced_at forward; when it stops at a bound it queues a continuation
  * (connection, the same since, the form and Graph cursor to resume at) in the
  * same transaction, and continuations chain until every form is read.
+ * For a further Page leads_synced_at moves only when the last continuation is done: code from before ends such a continuation
+ * without reading anything, and the next scheduled run then starts from before it again.
  */
 export async function handleLeadsSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!metaAdsConfig()) return;
@@ -444,20 +449,20 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
     }
     throw error;
   }
-  const continuation = next;
+  const continuation = next, until = resume?.until ?? startedAt.getTime();
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (continuation) {
       const body = JSON.stringify({ connectionId: connection.id, since, formId: continuation.formId, after: continuation.after,
-        ...(connection.furtherPage ? { pageId: connection.pageId } : {}) });
+        ...(connection.furtherPage ? { pageId: connection.pageId, until } : {}) });
       const key = `meta-leads-more:${accountId}:${createHash('sha256').update(body).digest('hex').slice(0, 40)}`;
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
         VALUES(${LEADS_SYNC_JOB},${accountId}::uuid,${body}::jsonb,${key},3) ON CONFLICT(dedupe_key) DO NOTHING`;
     }
     // Only a scheduled run moves the window; a queued continuation covers the rest of it.
-    if (!resume && connection.furtherPage)
-      await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=${startedAt}, last_error_code=NULL
+    if (connection.furtherPage) {
+      if (!continuation && (!resume || resume.until)) await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), last_error_code=NULL
         WHERE account_id=${accountId}::uuid AND id=${connection.furtherPage}::uuid`;
-    else if (!resume)
+    } else if (!resume)
       await tx.$executeRaw`
         UPDATE meta_ad_connections SET leads_synced_at=${startedAt}, updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid AND status='active'`;
