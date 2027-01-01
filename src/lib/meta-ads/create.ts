@@ -313,7 +313,8 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
   const audiences = audienceLists(b);
   if (!audiences) return null;
   const sales = salesOf(b.sales, kind);
-  if (sales === undefined) return null;
+  // Not offered until a live test has shown that Meta takes WhatsApp Status with a sales goal.
+  if (sales === undefined || (sales && targeting.placements.includes('whatsapp_status'))) return null;
 
   return {
     adAccountId, kind, name, dailyBudgetMinor: total ? null : budget, lifetimeBudgetMinor: total ? budget : null, runTimes,

@@ -30,6 +30,10 @@ describe('parseAdCreateInput', () => {
       expect(parse({ ...website, sales: wrong }), JSON.stringify(wrong)).toBeNull();
     }
     expect(parse({ sales })).toBeNull();
+    // WhatsApp Status stays a place for visits only, until a live test has shown it works with sales.
+    expect(parse({ ...website, sales, placements: ['facebook', 'whatsapp_status'] })).toBeNull();
+    expect(parse({ ...website, sales, placements: ['facebook'] })!.sales).toEqual(sales);
+    expect(parse({ ...website, placements: ['facebook', 'whatsapp_status'] })).not.toBeNull();
   });
 
   it('starts a past start now and needs an end at least a day after the start', () => {

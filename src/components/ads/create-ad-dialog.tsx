@@ -76,7 +76,7 @@ interface SavedSetup {
   adAccountId?: string; pageId?: string; image?: StoredImage | null; video?: { id: string; name: string } | null; leadFormId?: string; include?: string[]; exclude?: string[];
   /** Audiences of an earlier ad the server could not find any more (never saved). */
   audiencesGone?: number;
-  /** A website ad aimed at sales; without it the ad aims at visits. */
+  /** A website ad aimed at sales; without it the ad aims at visits. An empty pixelId: none was chosen yet. */
   sales?: { pixelId: string; event: SalesEvent };
 }
 /** An uploaded image that can still be shown later (its address at Meta, never this browser's own preview). */
@@ -95,6 +95,8 @@ const PIXEL_QUIET_MS = 7 * 86_400_000;
 const PLACEMENT_OPTIONS = ['facebook', 'instagram', 'messenger', 'audience_network', 'whatsapp_status'] as const;
 type PlacementOption = (typeof PLACEMENT_OPTIONS)[number];
 const STATUS_KINDS: Kind[] = ['whatsapp', 'website'];
+/** Not with sales: no live test has shown yet that Meta takes the two together (the server refuses it too). */
+export const statusFits = (kind: Kind, sales: boolean) => STATUS_KINDS.includes(kind) && !sales;
 /** Where Meta does not show WhatsApp Status ads: the EU, the UK, Iran, Cuba, Russia and North Korea. */
 const NO_STATUS_COUNTRIES = new Set(('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE ' +
   'GB IR CU RU KP').split(' '));
@@ -160,6 +162,9 @@ export function adSectionsValid(f: {
 
 /** Create paused / Publish are enabled once goal, audience and ad are complete (Review is optional). */
 export const adReady = (valid: readonly boolean[]) => valid[0] && valid[1] && valid[2];
+
+/** What a saved setup keeps of the aim: sales stays sales without a pixel too, so it is never filled in for visits. */
+export const savedSales = (sales: boolean, pixelId: string, event: SalesEvent): SavedSetup['sales'] => (sales ? { pixelId, event } : undefined);
 
 /** A setup's audiences that can still be used here, and how many cannot. */
 export function keptAudiences(setup: Pick<SavedSetup, 'include' | 'exclude' | 'audiencesGone'>, usable: readonly string[]) {
@@ -254,7 +259,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [cardUploading, setCardUploading] = useState<number | null>(null);
   const [chosenPlacements, setPlacements] = useState<PlacementOption[]>([]);
   // Status only fits some goals; the choice is kept, so it is back when the goal is.
-  const placements = STATUS_KINDS.includes(kind) ? chosenPlacements : chosenPlacements.filter((p) => p !== 'whatsapp_status');
+  const placements = statusFits(kind, sales) ? chosenPlacements : chosenPlacements.filter((p) => p !== 'whatsapp_status');
   const [interests, setInterests] = useState<TargetingChoice[]>([]);
   const [places, setPlaces] = useState<TargetingChoice[]>([]);
   const [languages, setLanguages] = useState<TargetingChoice[]>([]);
@@ -419,7 +424,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     const keep = (img: UploadedImage | null): StoredImage | null => (img?.url ? { hash: img.hash, url: img.url } : null);
     const settings: SavedSetup = {
       // Amounts are kept as "1234.50", so a colleague with another number format reads the same amount.
-      kind, ...(sales && pixel ? { sales: { pixelId: pixel.id, event: salesEvent } } : {}), budget: total ? '' : plainAmount(budget, currency) || budget,
+      kind, sales: savedSales(sales, pixel?.id ?? chosenPixel, salesEvent), budget: total ? '' : plainAmount(budget, currency) || budget,
       ...(total ? { totalBudget: plainAmount(budget, currency) || budget, runTimes } : {}), bidCap: plainAmount(bidCap, currency) || bidCap, countries, ageMin, ageMax, gender, primaryText, headline, description, linkUrl, cta, welcome,
       placements, interests, places, languages, whatsappNumber, format,
       adAccountId: account, pageId, image: keep(image), video, leadFormId: formId, include, exclude,
@@ -974,7 +979,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             onValueChange={(mode) => {
               if (mode !== placeMode) setPlacements(mode === 'automatic' ? [] : mode === 'status' ? ['whatsapp_status'] : ['facebook', 'instagram']);
             }}
-            options={(['automatic', 'status', 'manual'] as const).filter((m) => m !== 'status' || STATUS_KINDS.includes(kind))
+            options={(['automatic', 'status', 'manual'] as const).filter((m) => m !== 'status' || statusFits(kind, sales))
               .map((m) => ({ value: m, label: t(m === 'status' ? 'placements.statusOnly' : `placements.${m}`) }))} />
           {placeMode === 'automatic' && <p className="text-xs text-muted-foreground">{t('placements.automaticHelp')}</p>}
           {placeMode === 'status' && (
@@ -986,7 +991,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           {placeMode === 'manual' && (
             <>
               <div className="flex flex-wrap gap-1.5">
-                {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || STATUS_KINDS.includes(kind)).map((p) => (
+                {PLACEMENT_OPTIONS.filter((p) => p !== 'whatsapp_status' || statusFits(kind, sales)).map((p) => (
                   <button key={p} type="button" aria-pressed={placements.includes(p)}
                     // One place besides Status stays: with none Meta would decide, and Status alone is the choice above.
                     disabled={placements.includes(p) && !placements.some((x) => x !== p && x !== 'whatsapp_status')}
@@ -1417,7 +1422,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           previewOnPhone={step === 'ad' || step === 'review'}
           preview={(
             <AdPreview pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} primaryText={primaryText} headline={format === 'carousel' ? (cards[0]?.headline ?? '') : headline}
-              description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={STATUS_KINDS.includes(kind)} onlyStatus={placeMode === 'status'}
+              description={kind === 'instagram_direct' ? '' : description} ctaLabel={previewCta} allowStatus={statusFits(kind, sales)} onlyStatus={placeMode === 'status'}
               imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
           )}>
           {step === 'goal' ? goalStep : step === 'audience' ? audienceStep : step === 'ad' ? adStep : reviewStep}
