@@ -60,7 +60,9 @@ const asA: MetaAdsActor = { accountId: accountA, userId: adminA, role: 'admin' }
 const asB: MetaAdsActor = { accountId: accountB, userId: adminB, role: 'admin' };
 const SCOPES = ['ads_read', 'ads_management', 'pages_manage_ads', 'leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'whatsapp_business_manage_events'];
 const attempt = { attempts: 1, maxAttempts: 5 };
-const ONE_LIVE = "CREATE UNIQUE INDEX meta_ad_connections_one_live ON meta_ad_connections(account_id) WHERE status <> 'disconnected'";
+/** The index is taken away for the whole database: only on a disposable local one, never on the shared remote one. */
+const local = !!ownerUrl && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(ownerUrl).hostname);
+const ONE_LIVE = "CREATE UNIQUE INDEX IF NOT EXISTS meta_ad_connections_one_live ON meta_ad_connections(account_id) WHERE status <> 'disconnected'";
 let owner: pg.Client;
 let first: string, second: string;
 const env: Record<string, string | undefined> = {};
@@ -82,7 +84,7 @@ async function login(ids: typeof X, name: string, primary: boolean): Promise<str
   return id;
 }
 
-describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Several Meta logins on PostgreSQL', { timeout: 120_000 }, () => {
+describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on PostgreSQL', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     const on = { META_ADS_ENABLED: 'true', META_ADS_MANAGE_ENABLED: 'true', META_APP_ID: '1234', META_APP_SECRET: 'test-only-secret', META_ADS_LOGIN_CONFIG_ID: '5678' };
     for (const key of Object.keys(on)) env[key] = process.env[key];
@@ -106,11 +108,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Several Meta logins on Post
   afterAll(async () => {
     for (const [key, value] of Object.entries(env)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     if (owner) {
+      // The index first, whatever else fails: other files need it.
+      await q('DELETE FROM meta_ad_connections WHERE account_id=$1', [accountA]).catch(() => q("UPDATE meta_ad_connections SET status='disconnected' WHERE account_id=$1", [accountA]));
+      await q(ONE_LIVE);
       await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
       await q('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
       await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
       await q('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[adminA, adminB]]);
-      await q(ONE_LIVE);
       await owner.end();
     }
     await disconnectDatabases();
