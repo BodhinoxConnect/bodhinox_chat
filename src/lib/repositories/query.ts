@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { DISCOUNT_CODE_MARK } from '@/lib/flows/discount-code-vars';
 import {
   columnFor,
@@ -20,6 +21,7 @@ import {
   phoneSuffixPattern,
   TEXT_MASK_MARKER,
 } from '@/lib/inbox/masking-apply';
+import { campaignIdUsableSql, channelUsableSql } from '@/lib/analytics/usable-channels';
 import { conversationIdVisibleSql, conversationVisibleSql, OWN_CHATS_SETTING_SQL, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
@@ -206,6 +208,14 @@ class Compiler {
     if (!role) throw new ContractError('Your role has no access to this data', 'FORBIDDEN', 403);
     return role;
   }
+  /** Whether this browser caller's channel list may limit them; the chats level of a custom role (v3.2-a) decides. */
+  limited(role: TenantContext['role']): boolean {
+    return this.browser && visibilityRestricted(this.context.roleFor ? this.context.roleFor('conversations') ?? 'viewer' : role);
+  }
+  /** Prisma SQL as text, its values as parameters of this query. */
+  embed(sql: Prisma.Sql): string {
+    return sql.strings.reduce((text, part, i) => `${text}${this.parameter(sql.values[i - 1])}${part}`);
+  }
   /** Every table of a query, nested ones too, passes here. */
   scope(resource: Resource, alias: string): string {
     const role = this.role(resource);
@@ -236,6 +246,9 @@ class Compiler {
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
           AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
+    // A campaign and its people: the same campaigns as in the reports (lib/analytics/usable-channels).
+    if (this.limited(role) && ['broadcasts', 'broadcast_recipients'].includes(resource.table))
+      return `${tenant} AND ${this.embed(campaignIdUsableSql(this.context.accountId, Prisma.raw(`${alias}.${resource.table === 'broadcasts' ? 'id' : 'broadcast_id'}`)))}`;
     // A waiting automation keeps what the customer wrote in its context, as message_text or as answers in vars; one that
     // began in a chat names it. Not shown to a custom role without Manage in chats (v3.2-a), nor to agents and viewers
     // while they see only their own chats (v3.2-b).
@@ -268,6 +281,9 @@ class Compiler {
       ['agent', 'viewer'].includes(this.role(resource) ?? 'viewer')
     )
       return `CASE WHEN ${alias}.user_id = ${this.parameter(this.context.userId ?? null, { name: 'user_id', type: 'UUID' })} THEN ${alias}.email ELSE NULL END`;
+    // A number's quality and limit are for members who may use it, as in GET /api/whatsapp/numbers.
+    if (resource.table === 'whatsapp_config' && ['quality_rating', 'messaging_limit_tier'].includes(name) && this.limited(this.role(resource)))
+      return `CASE WHEN ${this.embed(channelUsableSql(this.context.accountId, 'whatsapp', Prisma.raw(`${alias}.id`)))} THEN ${alias}.${identifier(name)} END`;
     // Backlog 341: the engine's marks of the discount codes a run made stay on the server.
     if (this.browser && resource.table === 'flow_runs' && name === 'vars')
       return `(SELECT COALESCE(jsonb_object_agg(v.key, v.value), '{}'::jsonb) FROM jsonb_each(CASE WHEN jsonb_typeof(${alias}.vars) = 'object' THEN ${alias}.vars ELSE '{}'::jsonb END) v WHERE NOT starts_with(v.key, '${DISCOUNT_CODE_MARK}'))`;

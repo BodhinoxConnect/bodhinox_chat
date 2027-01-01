@@ -1,9 +1,9 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
 import { backupReplies } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
-import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
+import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply, staffReplied } from "@/lib/instagram/private-reply";
 import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
@@ -27,6 +27,8 @@ import { type AdminClient, loadRunGraph, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
 import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
+import { BlankMessageError } from "@/lib/instagram/errors";
+import { divertSendFailure } from "./send-failure";
 import { flowSendFailurePathEnabled } from "../send-failure-flag";
 import { BACKUP_SMS_REASON, sendFailureNext } from "../send-failure-port";
 import { advanceCurrentNodeKey } from "../engine";
@@ -250,6 +252,9 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   // trigger) reaches this step without a comment. It then goes out as an
   // ordinary message through flowSend (the 24-hour window is re-checked there),
   // with the opening button as a quick reply, and waits for it the same way.
+  if (eventId && instagramLimitProtectionEnabled() && !interpolateVars(pick.text, run.vars, ws).trim()) {
+    await divertSendFailure(db, run, node, new BlankMessageError());
+  }
   if (!eventId) return withIntentVariant(flowKey, pick.index, () => sendPrivateReplyAsMessage(db, run, node, interpolateVars(pick.text, run.vars, ws), label, pick.index));
   let quickReplies: QuickReply[] | undefined;
   try {
@@ -269,7 +274,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   }
   if (outcome === "rate_limited" || outcome === "throttled") {
     // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
-    const waiting = outcome === "rate_limited" && instagramOwnerLimitsEnabled();
+    // Nor is waiting for a limit of Instagram with the limit protection on (backlog 262).
+    const waiting = instagramLimitProtectionEnabled() || (outcome === "rate_limited" && instagramOwnerLimitsEnabled());
     // Still the same wait when the timer of a limit wait has just moved the run on by one: logged once.
     const again = waiting && run.vars?.[LIMIT_WAIT_VAR] === limitWaitMark(run.id, (run.transition_seq ?? 0) - 1);
     if (!again) await logEvent(db, run.id, waiting ? "limit_reached" : "error", node.node_key, { reason: `private_reply_${outcome}` });
@@ -326,15 +332,6 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
   else if (outcome !== "capped_catchup") await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
 }
 
-/** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so the backup would be a second one. */
-async function staffReplied(accountId: string, eventId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: "owner" }, (tx) => tx.$queryRaw<unknown[]>`
-    SELECT 1 AS found FROM instagram_comment_events e JOIN instagram_comment_actions a
-      ON a.account_id=e.account_id AND a.instagram_account_id=e.instagram_account_id AND a.comment_id=e.comment_id
-    WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid AND a.action='reply' AND a.status IN ('queued','done','unknown') LIMIT 1`, getWorkerPrisma());
-  return rows.length > 0;
-}
-
 /** Reloads the run's contact and conversation (a private reply may have moved it); the in-memory row follows. */
 async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void> {
   const { data, error } = await db.from("flow_runs").select("contact_id, conversation_id")
@@ -367,6 +364,7 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
     await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id, ...(wording !== null ? { wording } : {}) });
     await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: wording });
   } catch (err) {
+    await divertSendFailure(db, run, node, err);
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_message_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_message_failed");
     return { next: null, outcome: "completed" };

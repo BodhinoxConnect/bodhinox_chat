@@ -8,7 +8,7 @@ const REC = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({
   role: 'agent', denied: '', mutationOk: true, blocked: '', limits: [] as string[], configured: true,
-  requireRole: vi.fn(), read: vi.fn(), enqueue: vi.fn(), audit: vi.fn(),
+  requireRole: vi.fn(), read: vi.fn(), enqueue: vi.fn(), room: vi.fn(), audit: vi.fn(),
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { ForbiddenError } = await import('@/lib/auth/errors');
@@ -40,8 +40,9 @@ vi.mock('@/lib/rate-limit', () => ({
 }));
 vi.mock('@/lib/calls/recordings', () => ({ auditPlayback: h.audit }));
 vi.mock('@/lib/calls/transcript-flag', () => ({ callTranscriptsConfigured: () => h.configured }));
-vi.mock('@/lib/calls/transcripts', () => ({ readTranscript: h.read, enqueueCallTranscript: h.enqueue }));
+vi.mock('@/lib/calls/transcripts', () => ({ readTranscript: h.read, enqueueCallTranscript: h.enqueue, requireCallTranscriptRoom: h.room }));
 
+import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { CallError } from '@/lib/calls/errors';
 import { GET, POST } from './[id]/transcript/route';
 
@@ -56,9 +57,10 @@ beforeEach(() => {
   h.requireRole.mockClear();
   h.read.mockReset().mockResolvedValue(ready);
   h.enqueue.mockReset().mockResolvedValue('queued');
+  h.room.mockReset().mockResolvedValue(undefined);
   h.audit.mockReset().mockResolvedValue(undefined);
 });
-afterEach(() => { delete process.env.WHATSAPP_CALLING_ENABLED; delete process.env.WHATSAPP_CALL_RECORDING_ENABLED; });
+afterEach(() => { vi.unstubAllEnvs(); delete process.env.WHATSAPP_CALLING_ENABLED; delete process.env.WHATSAPP_CALL_RECORDING_ENABLED; });
 
 it('answers 404 before the session is read while either switch is off', async () => {
   for (const off of ['WHATSAPP_CALL_RECORDING_ENABLED', 'WHATSAPP_CALLING_ENABLED']) {
@@ -112,6 +114,22 @@ it('counts a page that waits apart from a member who reads', async () => {
   h.blocked = `calls:transcript:${USER}`;
   expect((await get('?state=1')).status).toBe(200);
   expect(h.limits).toEqual([`calls:transcript:${USER}`, `calls:transcript-state:${USER}`]);
+});
+
+it("checks the member's own AI limit before it queues, only with the switch on and when they can ask (backlog 367)", async () => {
+  h.room.mockRejectedValue(new AiMemberLimitError('own limit'));
+  h.read.mockResolvedValue({ ...ready, status: 'failed', text: null, can_request: true });
+  expect((await post()).status).toBe(202);
+  expect(h.room).not.toHaveBeenCalled();
+  h.enqueue.mockClear();
+  vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+  expect((await post()).status).toBe(402);
+  expect(h.room).toHaveBeenCalledExactlyOnceWith(ACCOUNT, USER, REC);
+  expect(h.enqueue).not.toHaveBeenCalled();
+  h.read.mockResolvedValue(ready);
+  h.enqueue.mockResolvedValue('exists');
+  expect((await post()).status).toBe(200);
+  expect(h.room).toHaveBeenCalledOnce();
 });
 
 it('asks for a transcript of a call the member can see', async () => {

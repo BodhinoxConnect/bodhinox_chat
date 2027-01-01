@@ -108,31 +108,51 @@ export async function loadEncryptionStatus(): Promise<{ configured: boolean; upl
   }
 }
 
+/** Days (YYYY-MM-DD) in the workspace's time zone, both included; "" is an open end. */
+export interface ResponseRange {
+  from: string;
+  to: string;
+}
+
+function addDates(params: URLSearchParams, { from, to }: ResponseRange) {
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+}
+
 export async function listResponses(
   id: string,
   cursor: string | null,
-  limit = 50,
-): Promise<{ responses: FormResponseRow[]; next_cursor: string | null }> {
+  limit: number,
+  dates: ResponseRange,
+): Promise<{ responses: FormResponseRow[]; next_cursor: string | null; excel: boolean }> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
+  addDates(params, dates);
   const res = await authFetch(`/api/whatsapp/forms/${id}/responses?${params}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`responses ${res.status}`);
   const json = await readJson(res);
   return {
     responses: (json.responses as FormResponseRow[] | undefined) ?? [],
     next_cursor: (json.next_cursor as string | null | undefined) ?? null,
+    excel: json.excel === true,
   };
 }
 
-/** Downloads the CSV export; resolves false when the server refused it. */
-export async function exportResponses(id: string): Promise<boolean> {
-  const res = await authFetch(`/api/whatsapp/forms/${id}/responses/export`);
-  if (!res.ok) return false;
+/** Downloads the responses of those days as a file. When it was refused, `reason` tells what the person can do about it. */
+export async function exportResponses(id: string, format: "csv" | "xlsx", dates: ResponseRange): Promise<{ ok: boolean; reason?: string }> {
+  const params = new URLSearchParams({ format });
+  addDates(params, dates);
+  const res = await authFetch(`/api/whatsapp/forms/${id}/responses/export?${params}`);
+  if (!res.ok) {
+    // Too many rows: the server says how many fit.
+    const reason = res.status === 413 ? (await readJson(res)).error : undefined;
+    return { ok: false, ...(typeof reason === "string" && { reason }) };
+  }
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "form-responses.csv";
+  link.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `form-responses.${format}`;
   link.click();
   URL.revokeObjectURL(url);
-  return true;
+  return { ok: true };
 }

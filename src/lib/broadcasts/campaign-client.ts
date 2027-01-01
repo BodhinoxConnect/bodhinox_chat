@@ -90,6 +90,13 @@ export function cancelSchedule(id: string): Promise<unknown> {
   return call(`/api/broadcasts/${encodeURIComponent(id)}/schedule`, { method: 'DELETE' }, 'Could not cancel the schedule');
 }
 
+/** Messages Meta holds to check the reactions (backlog 70 b), and since when the first; none with the switch off or when it cannot be read. */
+export async function heldByMeta(id: string): Promise<{ count: number; since: string | null }> {
+  const none = { count: 0, since: null };
+  const res = await authFetch(`/api/broadcasts/${encodeURIComponent(id)}/held`).catch(() => null);
+  return res?.ok ? { ...none, ...(await res.json().catch(() => null)) } : none;
+}
+
 /** "Cancel remaining": stop a sending or paused campaign for good. */
 export function cancelRemaining(id: string): Promise<{ cancelled: number; heldForReview: number }> {
   return call(`/api/broadcasts/${encodeURIComponent(id)}/cancel-remaining`, { method: 'POST', body: '{}' }, 'Could not cancel the campaign');

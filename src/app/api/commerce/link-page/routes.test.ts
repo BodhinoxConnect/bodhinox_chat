@@ -73,6 +73,36 @@ describe('PUT /api/commerce/link-page (fix-h)', () => {
     expect(await res.json()).toMatchObject({ code: 'handle_taken' });
   });
 
+  it('answers a refused title, description or picture with 400 and its field (backlog 307)', async () => {
+    h.role = 'admin';
+    for (const [field, bad] of [['seo_title', 'x'.repeat(71)], ['seo_description', 'a\u0000b'], ['image', 'http://x.test/a.png']] as const) {
+      const res = await save({ [field]: bad });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: 'invalid', field });
+    }
+    expect(h.savePage).not.toHaveBeenCalled();
+    expect((await save({ seo_title: 'Tea', image: null })).status).toBe(200);
+    expect(h.savePage).toHaveBeenLastCalledWith(expect.anything(), { ...saved, listing: { seo_title: 'Tea', image: null } });
+  });
+
+  it('reads the gallery only while its switch is on (backlog 302)', async () => {
+    h.role = 'admin';
+    const gallery = [{ id: '0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f', alt: 'Tea' }];
+    for (const value of [undefined, '', 'TRUE', '1']) {
+      vi.stubEnv('LINK_PAGE_GALLERY_ENABLED', value);
+      expect((await save({ gallery })).status).toBe(200);
+      expect(h.savePage).toHaveBeenLastCalledWith(expect.anything(), saved);
+    }
+    vi.stubEnv('LINK_PAGE_GALLERY_ENABLED', 'true');
+    expect((await save({ gallery })).status).toBe(200);
+    expect(h.savePage).toHaveBeenLastCalledWith(expect.anything(), { ...saved, gallery });
+    const bad = await save({ gallery: [{ id: 'x' }] });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ code: 'invalid', field: 'gallery.0.id' });
+    h.role = 'agent';
+    expect((await save({ gallery })).status).toBe(403);
+  });
+
   it('refuses an agent and holds the write limit', async () => {
     expect((await save({ handle: 'veda' })).status).toBe(403);
     h.role = 'admin'; h.limited = true;

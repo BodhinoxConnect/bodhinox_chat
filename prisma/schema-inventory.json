@@ -3052,6 +3052,14 @@
         "default": null,
         "reference": null,
         "definition": "coupon_code text CHECK (coupon_code IS NULL OR coupon_code ~ '^[A-Z0-9_-]{3,32}$')"
+      },
+      {
+        "name": "held_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "held_at timestamptz"
       }
     ],
     "automations": [
@@ -7350,6 +7358,14 @@
         "default": null,
         "reference": null,
         "definition": "last_failed_at timestamptz"
+      },
+      {
+        "name": "items",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "items jsonb"
       }
     ],
     "commerce_event_rules": [
@@ -16284,6 +16300,38 @@
         "default": "1",
         "reference": null,
         "definition": "public_reply_min_wordings smallint NOT NULL DEFAULT 1"
+      },
+      {
+        "name": "sends_paused_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sends_paused_until timestamptz"
+      },
+      {
+        "name": "sends_paused_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sends_paused_reason text"
+      },
+      {
+        "name": "public_reply_refused_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_refused_at timestamptz"
+      },
+      {
+        "name": "send_next_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "send_next_at timestamptz"
       }
     ],
     "contact_channel_identities": [
@@ -17336,6 +17384,14 @@
         "default": "500",
         "reference": null,
         "definition": "auto_translate_daily_limit integer NOT NULL DEFAULT 500"
+      },
+      {
+        "name": "member_monthly_tokens",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "member_monthly_tokens bigint"
       }
     ],
     "ai_suggestions": [
@@ -17860,6 +17916,14 @@
         "default": null,
         "reference": null,
         "definition": "settled_at timestamptz"
+      },
+      {
+        "name": "requested_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "requested_by uuid"
       }
     ],
     "usage_notices": [
@@ -21924,7 +21988,7 @@
       {
         "name": "daily_budget_minor",
         "type": "bigint",
-        "nullable": false,
+        "nullable": true,
         "default": null,
         "reference": null,
         "definition": "daily_budget_minor bigint NOT NULL CHECK (daily_budget_minor > 0 AND daily_budget_minor < 1000000000000000)"
@@ -22268,6 +22332,22 @@
         "default": null,
         "reference": null,
         "definition": "replaces_ad_id text"
+      },
+      {
+        "name": "lifetime_budget_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lifetime_budget_minor bigint"
+      },
+      {
+        "name": "run_times",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "run_times jsonb"
       }
     ],
     "meta_audiences": [
@@ -26748,6 +26828,64 @@
         "definition": "ended_at timestamptz"
       }
     ],
+    "broadcast_state_events": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "account_id uuid NOT NULL"
+      },
+      {
+        "name": "broadcast_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "broadcast_id uuid NOT NULL"
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "state text NOT NULL"
+      },
+      {
+        "name": "reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reason text"
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "user_id uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "clock_timestamp()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+      }
+    ],
     "template_member_state": [
       {
         "name": "account_id",
@@ -27546,6 +27684,52 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "ai_member_limits": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "user_id uuid NOT NULL"
+      },
+      {
+        "name": "monthly_tokens",
+        "type": "bigint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "monthly_tokens bigint NOT NULL CHECK (monthly_tokens > 0)"
+      },
+      {
+        "name": "updated_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "updated_by uuid"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

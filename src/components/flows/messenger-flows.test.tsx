@@ -101,6 +101,25 @@ describe('step forms on Messenger', () => {
     expect(list(2)).toContain(en.Flows.builder.composer.optionDescription);
   });
 
+  it('offers up to 13 list options and reply buttons in an Instagram flow, and 3 beside a link button', () => {
+    const { addRow, addSection, addButton } = en.Flows.builder.form;
+    const list = (count: number) => form('send_list', { text: 'Pick', button_label: 'Options', sections: rows(count) });
+    const buttons = (count: number, link_buttons?: unknown) => form('send_buttons', { text: 'Pick', buttons: rows(count)[0].rows, link_buttons });
+    editor('instagram');
+    expect(list(12)).toContain(addRow);
+    expect(list(13)).not.toContain(addRow);
+    expect(list(13)).not.toContain(addSection);
+    expect(list(2)).toContain('up to 13');
+    expect(buttons(12)).toContain(addButton);
+    expect(buttons(13)).not.toContain(addButton);
+    expect(buttons(2, [{ title: 'Web', url: 'https://shop.example' }])).not.toContain(addButton);
+    for (const scope of ['whatsapp', 'messenger']) {
+      editor(scope);
+      expect(buttons(2), scope).toContain(addButton);
+      expect(buttons(3), scope).not.toContain(addButton);
+    }
+  });
+
   it('takes the files Messenger shows and offers no audio', () => {
     const html = form('send_media', { media_type: 'image' });
     expect(html).toContain('Image (PNG, JPEG, GIF)');

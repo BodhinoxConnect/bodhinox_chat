@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
-  archiveCampaign, cancelRemaining, cancelSchedule, createResultSegment, pauseCampaign, resumeCampaign, sendScheduledNow, unarchiveCampaign,
+  archiveCampaign, cancelRemaining, cancelSchedule, createResultSegment, heldByMeta, pauseCampaign, resumeCampaign, sendScheduledNow, unarchiveCampaign,
 } from '@/lib/broadcasts/campaign-client';
 import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
@@ -92,6 +92,12 @@ const ICONS: Record<BroadcastAction, typeof Eye> = {
   duplicate: Copy, delete: Trash2,
 };
 
+/** A refusal in the member's language, for a server `code` that has a text (Campaigns.actions.errors); null for any other. */
+export function useRefusalText(): (code: unknown) => string | null {
+  const t = useTranslations('Campaigns.actions');
+  return (code) => (typeof code === 'string' && t.has(`errors.${code}`) ? t(`errors.${code}`) : null);
+}
+
 /**
  * The action runner shared by the list rows and the campaign page: one place
  * for the confirmations (send now, delete) and the calls. `onChanged` reloads
@@ -104,12 +110,15 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const td = useTranslations('Broadcasts.detail');
   const tnum = useTranslations('Campaigns.numbers');
   const tl = useTranslations('Campaigns.dailyLimit');
+  const refusalText = useRefusalText();
   const tSms = useTranslations('Campaigns.sms');
   const canEdit = useCan('send-messages');
   const canSend = useFeature('campaigns.send') && canEdit;
   const organise = useOrganiseEnabled();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'sendNow' | 'delete' | 'cancelRemaining'; b: ActionRow } | null>(null);
+  /** The campaign to cancel has messages Meta holds (backlog 70 b): those can still arrive. */
+  const [heldFor, setHeldFor] = useState<string | null>(null);
   const [segmentFor, setSegmentFor] = useState<ActionRow | null>(null);
   const [labelsFor, setLabelsFor] = useState<ActionRow | null>(null);
 
@@ -155,9 +164,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
       toast.success(typeof said === 'string' ? said : done);
       await onChanged();
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (typeof code === 'string' && t.has(`errors.${code}`)) toast.error(t(`errors.${code}`));
-      else toast.error(t('actionFailed', { error: error instanceof Error ? error.message : '' }));
+      toast.error(refusalText((error as { code?: unknown } | null)?.code) ?? t('actionFailed', { error: error instanceof Error ? error.message : '' }));
     } finally {
       setBusy(null);
     }
@@ -195,6 +202,8 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         return;
       case 'cancelRemaining':
         setConfirm({ kind: 'cancelRemaining', b });
+        // The question does not wait for this; the sentence joins it a moment later.
+        void heldByMeta(b.id).then((held) => setHeldFor(held.count > 0 ? b.id : null));
         return;
       case 'createSegment':
         setSegmentFor(b);
@@ -241,7 +250,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
       body={confirm?.kind === 'delete'
         ? t('confirmDeleteBody', { name: confirm.b.name })
         : confirm?.kind === 'cancelRemaining'
-          ? tc('cancelRemainingBody', { name: confirm.b.name })
+          ? [tc('cancelRemainingBody', { name: confirm.b.name }), ...(heldFor === confirm.b.id ? [tc('cancelRemainingHeld')] : [])].join(' ')
           : (confirm?.b.channel === 'sms' ? tSms : t)('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
       // "Cancel" beside "Cancel remaining" reads as the same answer twice.
       cancelLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingBack') : t('cancel')}

@@ -25,13 +25,15 @@ import { fillFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
+import { offeredFile } from './after-file';
+import type { AfterFinish } from './after-submit';
 import { validateAllAnswers, validateStepAnswers, type AnswerError } from './answers';
 import {
   DRAFT_TTL_MS, MAX_ANSWERS_BYTES, NEW_DRAFTS_PER_FORM_PER_DAY, PUBLIC_KEY, WEB_FORM_REMINDER_JOB, WEB_FORM_SAVE_TO_JOB, webFormReminderKey,
   webFormSaveToKey, webFormsEnabled,
 } from './config';
 import { notifyWebFormFilledTx } from './notice';
-import { DRAFT_TOKEN, draftToken, draftTokenHash, verifyFormRef } from './ref';
+import { DRAFT_TOKEN, draftToken, draftTokenHash, signFormFile, verifyFormRef } from './ref';
 
 export class PublicFormError extends Error {
   constructor(readonly code: string, readonly status: number, readonly errors?: AnswerError[]) {
@@ -49,6 +51,10 @@ export interface LiveForm extends LiveFormRef {
   /** v2.4-g: the 'email' and 'opt_in' fields whose answers go to Mailchimp (both or nothing is sent). */
   emailToolEmailField: string | null;
   emailToolConsentField: string | null;
+  /** Backlog 189: where a finished visitor goes, or the library file they may download (at most one). Only the finish answer tells them. */
+  publicKey: string;
+  afterUrl: string | null;
+  afterMediaId: string | null;
 }
 
 /** Tenant work for an anonymous caller: worker client, owner role, and the suspension check first. */
@@ -70,14 +76,17 @@ export async function resolveLiveForm(key: string): Promise<LiveFormRef | null> 
 /** The live form inside the tenant transaction (status checked again), or null. */
 export async function loadLiveForm(tx: TenantTransaction, ref: LiveFormRef): Promise<LiveForm | null> {
   const [row] = await tx.$queryRaw<{ name: string; definition: unknown; reminder_enabled: boolean; reminder_after_minutes: number;
-    email_tool_email_field: string | null; email_tool_consent_field: string | null }[]>`
-    SELECT name, definition, reminder_enabled, reminder_after_minutes, email_tool_email_field, email_tool_consent_field FROM web_forms
+    email_tool_email_field: string | null; email_tool_consent_field: string | null;
+    public_key: string; after_submit_url: string | null; after_submit_media_id: string | null }[]>`
+    SELECT name, definition, reminder_enabled, reminder_after_minutes, email_tool_email_field, email_tool_consent_field,
+      public_key, after_submit_url, after_submit_media_id::text AS after_submit_media_id FROM web_forms
     WHERE account_id=${ref.accountId}::uuid AND id=${ref.formId}::uuid AND status='live'`;
   if (!row) return null;
   return {
     ...ref, name: row.name, definition: normaliseFormDefinition(row.definition),
     reminderEnabled: row.reminder_enabled, reminderAfterMinutes: row.reminder_after_minutes,
     emailToolEmailField: row.email_tool_email_field, emailToolConsentField: row.email_tool_consent_field,
+    publicKey: row.public_key, afterUrl: row.after_submit_url, afterMediaId: row.after_submit_media_id,
   };
 }
 
@@ -180,7 +189,16 @@ export async function openDraft(tx: TenantTransaction, form: LiveForm, credentia
   return { token, linked: false, step: 0, answers: {}, finished: false, created: true };
 }
 
-export interface SavedStep { step: number; finished: boolean }
+/** `after` only with the finish, and only when the form does more than show its message. */
+export interface SavedStep { step: number; finished: boolean; after?: AfterFinish }
+
+/** What the finish answer gives beside the message; a file that left the library is nothing. */
+async function afterFinish(tx: TenantTransaction, form: LiveForm, now: Date): Promise<AfterFinish | null> {
+  if (form.afterUrl) return { type: 'url', url: form.afterUrl };
+  const file = await offeredFile(tx, form.accountId, form.afterMediaId);
+  return file && form.afterMediaId
+    ? { type: 'file', name: file.filename, url: `/api/public/forms/${form.publicKey}/file?t=${signFormFile(form.formId, form.afterMediaId, now)}` } : null;
+}
 
 /**
  * Save one screen's answers (0-based `screenIndex`). A screen after the furthest reached cannot be saved; `finish`
@@ -239,7 +257,8 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
     if (emailToolsEnabled() && form.emailToolEmailField && form.emailToolConsentField && all.answers[form.emailToolConsentField] === true) {
       await queueEmailToolPushTx(tx, { accountId: form.accountId, source: 'web_form', subjectId: row.id, dedupeKey: `etp:wf:${row.id}` });
     }
-    return { step, finished: true };
+    const after = await afterFinish(tx, form, now);
+    return { step, finished: true, ...(after && { after }) };
   }
   await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(answers)}::jsonb, step=${step},
     expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}

@@ -105,7 +105,7 @@ describe('POST /api/whatsapp/templates/ai-draft', () => {
     const res = await post(BRIEF)
     expect(res.status).toBe(402)
     expect((await res.json()).error).toMatch(/Upgrade/)
-    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:/), { site: 'writer', tokens: 20_000 })
+    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:/), { site: 'writer', tokens: 20_000, memberId: 'admin-1' })
     expect(mocks.generateReply).not.toHaveBeenCalled()
     expect(mocks.settleAi).not.toHaveBeenCalled()
   })

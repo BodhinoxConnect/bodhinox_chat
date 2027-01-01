@@ -7,10 +7,16 @@
 //   standalone_allowed. PUT takes an optional handle, claimed once by a workspace without an address, only with enabled true and a
 //   plan with link_page (ignored otherwise): 400 invalid_handle (malformed, or missing then), 409 handle_taken, 400 invalid (field handle) for another address than the one it has. A save also
 //   makes the page public without a published shop while enabled is true.
+// Backlog 307: GET adds image, image_url (for the dashboard), seo_title and seo_description. PUT takes image ('media:<id>' of a library
+//   picture of this workspace, or an https address), seo_title (70) and seo_description (160): null or '' clears, a missing field keeps
+//   its value. 400 invalid with the field.
+// Backlog 302, only while LINK_PAGE_GALLERY_ENABLED is on: GET adds gallery: [{ id, alt, kind, filename, url (for the dashboard) }]. PUT takes
+//   gallery: [{ id, alt }], the whole list in its order: up to 24 PNG, JPEG, WebP, GIF or MP4 files of this workspace's media library, 6 of
+//   them videos, alt up to 120 characters; a missing field keeps the gallery. 400 invalid with the field (gallery, gallery.<n>.id, .alt).
 
 import { NextResponse } from 'next/server';
 import { getLinkPage, saveLinkPage } from '@/lib/commerce/link-page';
-import { linkPageV2Enabled } from '@/lib/commerce/link-page-config';
+import { linkPageGalleryEnabled, linkPageV2Enabled } from '@/lib/commerce/link-page-config';
 import { LINK_PAGE_LIMITS, parseLinkPage } from '@/lib/commerce/link-page-rules';
 import { readBody, readerOf, writerOf } from '@/lib/commerce/marketing-http';
 import { storeErrorResponse } from '@/lib/commerce/store-settings';
@@ -28,7 +34,7 @@ export async function PUT(request: Request) {
     const caller = await writerOf('link-page');
     if ('response' in caller) return caller.response;
     const v2 = linkPageV2Enabled();
-    const input = parseLinkPage(await readBody(request), { maxLinks: v2 ? LINK_PAGE_LIMITS.linksPlus : LINK_PAGE_LIMITS.links, handle: v2 });
+    const input = parseLinkPage(await readBody(request), { maxLinks: v2 ? LINK_PAGE_LIMITS.linksPlus : LINK_PAGE_LIMITS.links, handle: v2, gallery: linkPageGalleryEnabled() });
     return NextResponse.json({ page: await saveLinkPage(caller.staff, input) });
   } catch (error) {
     return storeErrorResponse(error);

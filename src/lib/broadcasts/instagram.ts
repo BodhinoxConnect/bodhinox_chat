@@ -40,12 +40,14 @@ import {
 } from '@/lib/channels/sender';
 import { InstagramError } from '@/lib/instagram/errors';
 import { instagramConfig } from '@/lib/instagram/config';
+import { heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { validInstagramText } from '@/lib/instagram/graph';
 import { recheckRefusal, storedRecheck } from '@/lib/broadcasts/send-recheck';
 import { DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 import { broadcastMessagePayload } from './message-origin';
+import { limitedInstagramAccounts } from './number-access';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { audienceSchema, audienceSource, CAMPAIGN_LIMITS } from './create-campaign';
 
@@ -90,9 +92,13 @@ const windowOpen = (accountId: string, conversation: Prisma.Sql) => Prisma.sql`E
   WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversation} AND m.sender_type='customer'
     AND m.created_at > now() - interval '24 hours')`; // STANDARD_WINDOW_MS
 
+/** SQL: conversation `cv` is the contact's on Instagram, on one of `accounts` (null: any). */
+const onInstagram = (accountId: string, accounts: string[] | null) => Prisma.sql`cv.account_id=${accountId}::uuid AND cv.contact_id=c.id
+  AND cv.channel='instagram' AND ${accounts ? Prisma.sql`cv.instagram_account_id = ANY(${accounts}::uuid[])` : Prisma.sql`cv.instagram_account_id IS NOT NULL`}`;
+
 /** The contact's Instagram conversation whose window is open (latest customer message first), or NULL. */
-const openConversation = (accountId: string) => Prisma.sql`(SELECT cv.id FROM conversations cv
-  WHERE cv.account_id=${accountId}::uuid AND cv.contact_id=c.id AND cv.channel='instagram' AND cv.instagram_account_id IS NOT NULL
+const openConversation = (accountId: string, accounts: string[] | null) => Prisma.sql`(SELECT cv.id FROM conversations cv
+  WHERE ${onInstagram(accountId, accounts)}
     AND ${windowOpen(accountId, Prisma.sql`cv.id`)}
   ORDER BY (SELECT max(m.created_at) FROM messages m WHERE m.account_id=cv.account_id AND m.conversation_id=cv.id AND m.sender_type='customer') DESC NULLS LAST, cv.id
   LIMIT 1)`;
@@ -116,23 +122,25 @@ export interface InstagramAudienceCount {
   eligible: number;
 }
 
-/** How many contacts an Instagram campaign would reach now. Read-only; CSV audiences are refused. */
+/** How many contacts an Instagram campaign would reach now, in chats of the accounts the member may use. Read-only; CSV audiences are refused. */
 export async function countInstagramAudience(scope: TenantContext, raw: unknown): Promise<InstagramAudienceCount> {
   const parsed = audience.safeParse((raw as { audience?: unknown } | null)?.audience);
   if (!parsed.success) invalid('Invalid audience');
   return withTenant(scope, async (tx) => {
     const { from, where } = await audienceSource(tx, scope, { audience: parsed.data }, 'instagram');
+    const accounts = await limitedInstagramAccounts(tx, scope);
+    const listed = accounts ? Prisma.sql`AND EXISTS(SELECT 1 FROM conversations cv WHERE ${onInstagram(scope.accountId, accounts)})` : Prisma.empty;
     const [row] = await tx.$queryRaw<{ on_instagram: number; eligible: number }[]>(Prisma.sql`
-      SELECT count(*)::int AS on_instagram, count(*) FILTER (WHERE ${openConversation(scope.accountId)} IS NOT NULL)::int AS eligible
-      FROM (SELECT c.* FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}) c`);
+      SELECT count(*)::int AS on_instagram, count(*) FILTER (WHERE ${openConversation(scope.accountId, accounts)} IS NOT NULL)::int AS eligible
+      FROM (SELECT c.* FROM ${from} WHERE ${where} ${listed} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}) c`);
     return { onInstagram: row?.on_instagram ?? 0, eligible: row?.eligible ?? 0 };
   }, getWorkerPrisma());
 }
 
 /**
  * Create an Instagram campaign and queue its first pass. Recipients are the
- * audience's contacts whose Instagram window is open now; each is frozen with
- * its conversation and first name.
+ * audience's contacts whose Instagram window is open now, on an account the
+ * member may use; each is frozen with its conversation and first name.
  */
 export async function createInstagramBroadcast(scope: TenantContext, raw: unknown): Promise<{ id: string; recipients: number }> {
   if (!scope.userId || !scope.role || !hasMinRole(scope.role, 'agent')) throw new ForbiddenError('Campaign creation requires an agent role');
@@ -147,6 +155,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
     await requireSendingAllowed(tx, scope.accountId);
     await requireFeature(tx, scope.accountId, 'broadcasts');
     const { from, where, order, frozen } = await audienceSource(tx, scope, { audience: input.audience }, 'instagram');
+    const accounts = await limitedInstagramAccounts(tx, scope);
     const { csvContacts: _csv, ...audienceFilter } = input.audience;
     void _csv;
     const [created] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,
@@ -156,7 +165,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
     const id = created.id;
     const total = await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,conversation_id)
       SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',jsonb_build_array(left(split_part(btrim(COALESCE(c.name,'')),' ',1),60)),w.conversation_id
-      FROM ${from} CROSS JOIN LATERAL (SELECT ${openConversation(scope.accountId)} AS conversation_id) w
+      FROM ${from} CROSS JOIN LATERAL (SELECT ${openConversation(scope.accountId, accounts)} AS conversation_id) w
       WHERE ${where} AND w.conversation_id IS NOT NULL
       ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}`);
     if (!total) invalid('Nobody in this audience wrote to you on Instagram in the last 24 hours');
@@ -198,6 +207,8 @@ export interface InstagramPassResult {
   remaining: number;
   /** A member paused the campaign mid-pass. */
   stopped: boolean;
+  /** Backlog 262: Instagram limits the account; the people left (in `remaining`) go on at this time. */
+  heldUntil?: Date;
 }
 
 const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
@@ -222,15 +233,19 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   paceMs?: number;
   /** Epoch ms. Once passed (after at least one row) the pass ends; the untried rows count as remaining. */
   deadline?: number;
+  /** The accounts a limited member who asked for this "Retry failed" may use: people in chats of another one are left as they are. */
+  allowedAccounts?: readonly string[];
 }): Promise<InstagramPassResult> {
   const statuses = scope === 'pending' ? ['pending'] : scope === 'failed' ? ['failed'] : ['pending', 'failed'];
+  const onAllowed = options.allowedAccounts ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM conversations a WHERE a.account_id=r.account_id AND a.id=r.conversation_id
+    AND (a.instagram_account_id = ANY(${[...options.allowedAccounts]}::uuid[])) IS NOT TRUE)` : Prisma.empty;
   const { text, name, recheck, rows, inScope } = await tenant(accountId, async (tx) => {
     const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null; audience_filter: unknown }[]>`
       SELECT message_text, channel, name, audience_filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
     if (!b || b.channel !== 'instagram') return { text: null, name: null, recheck: null, rows: [] as PendingRow[], inScope: 0 };
-    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients
-      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL
-        AND COALESCE(error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])`;
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients r
+      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
+        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed}`;
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
         (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
           -- The chat may have been linked to another contact since: that contact's STOP counts too.
@@ -239,7 +254,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
               AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL))) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
-        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])
+        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed}
       ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
     return { text: b.message_text, name: b.name, recheck: storedRecheck(b.audience_filter), rows, inScope: n };
   });
@@ -297,6 +312,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       continue;
     }
     const sendTarget = target;
+    // Backlog 262: Instagram limits the account, so nobody left in this pass is tried now.
+    const hold = (until: Date) => ({ ...result, remaining: result.remaining + rows.length - index, heldUntil: until });
+    if (scope === 'pending' && target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) return hold(target.sendsPausedUntil);
     let mid: string | null;
     try {
       const sent = await dispatchOnce(accountId, broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation),
@@ -305,6 +323,8 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       mid = sent?.messageId ?? null;
     } catch (error) {
       if (error instanceof UncertainDispatchError) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
+      // Refused for the limit only: certainly not sent, so this person stays pending too (the intent is claimed again).
+      if (scope === 'pending' && heldByLimit(error)) return hold(new Date(Date.now() + RATE_PAUSE_MS));
       // Meta refused it (4xx), a local check refused it before Meta, or staging refused an unlisted
       // recipient (APP_ENV=staging only): nothing went out, so fail this row and carry on.
       if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError'))) {

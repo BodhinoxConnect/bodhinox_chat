@@ -32,7 +32,7 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
    - Stored files under `<workspace id>/` (media, avatars, exports, reports) are deleted right after. If storage fails, the `workspace.purge_storage` job retries daily for 30 days until `workspace_purges.storage_cleared_at` is set.
    - A purge cannot be undone. Record it in the request log with the `purged_at` date from `workspace_purges`.
 
-**Personal account deletion.** This runs through `src/lib/auth/account-deletion.ts`. It anonymises the login identity, revokes sessions and API keys, and closes sole-member workspaces (30-day grace). `user_id` remains the audit identity, and tenant data is not deleted.
+**Personal account deletion.** This runs through `src/lib/auth/account-deletion.ts`. It anonymises the login identity, revokes sessions and API keys, and closes sole-member workspaces (30-day grace). `user_id` remains the audit identity, and tenant data is not deleted. That includes who asked for an AI call (`requested_by`, an id only: 13 months in `usage_events`, 400 days in `ai_usage_log`, backlog 367); the member's own AI limit goes with the membership.
 
 **End-customer requests: interim manual procedure. Built tools are limited.**
 - **Access or export:** a workspace admin can view the contact's record and conversation in the inbox. There is no per-contact export. Prepare the extract manually from the inbox and contact page, and send it through the workspace.

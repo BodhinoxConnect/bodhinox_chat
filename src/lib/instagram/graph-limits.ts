@@ -6,11 +6,8 @@
 
 export const INSTAGRAM_LIMITS = {
   textBytes: 1000,
-  /**
-   * (unconfirmed) quick replies per message. Meta's Instagram pages have shown
-   * both 13 and 11; Stage 2 uses the smaller value until a live send confirms.
-   */
-  quickReplies: 11,
+  /** Quick replies per message: "A maximum of 13 quick replies are supported" (Meta's Instagram page "Quick replies", read 1 January 2027). */
+  quickReplies: 13,
   quickReplyTitleChars: 20,
   quickReplyPayloadChars: 1000,
   /** Buttons per button template or generic-template card. */

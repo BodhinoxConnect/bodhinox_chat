@@ -60,7 +60,7 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true; leadSheet?: true };
+  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true; leadDeals?: true; leadSheet?: true };
 
 // Phones and tablets: four tabs in the row, the rest under More (at most four tabs a page).
 const MAIN_TABS: readonly AdsTab[] = ['ads', 'campaigns', 'results', 'leads'];
@@ -97,7 +97,7 @@ function writePrefs(next: Prefs) {
   try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* storage blocked: choices last for this view only */ }
 }
 
-interface CreateState { manageEnabled: boolean; createMissingScopes: string[]; pageName: string | null }
+interface CreateState { manageEnabled: boolean; totalBudget?: true; createMissingScopes: string[]; pageName: string | null }
 
 /** "919876543210" as "+91 98765 43210"; a number Meta already spaced stays as it is. */
 const readablePhone = (phone: string) => (/^\d+$/.test(phone) ? `+${phone}`.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2') : phone);
@@ -191,6 +191,7 @@ function AdsPageContent() {
   const isAgent = !!accountRole && hasMinRole(accountRole, 'agent');
   const connection = status?.enabled ? status.connection : null;
   const leadFollowup = !!status?.enabled && !!status.leadFollowup;
+  const leadDeals = !!status?.enabled && !!status.leadDeals;
   const leadSheet = !!status?.enabled && !!status.leadSheet;
   const active = connection?.status === 'active';
   const reporting = status?.enabled && (active || connection?.status === 'token_invalid');
@@ -206,7 +207,7 @@ function AdsPageContent() {
       .catch(() => { if (live) setCreateFailed(true); });
     authFetch('/api/meta-ads/manage', { cache: 'no-store' })
       .then(async (res) => { if (!res.ok) throw new Error(); return (await res.json()) as CreateState; })
-      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
+      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, totalBudget: view.totalBudget, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
       .catch(() => { if (live) setCreateFailed(true); });
     return () => { live = false; };
   }, [reporting, createTry]);
@@ -394,7 +395,7 @@ function AdsPageContent() {
             {tab === 'leads' && leadsFrom === 'forms' && leadFollowup && <LeadsByAd canManage={isAdmin && canExportLeads} onViewLeads={(adId) => setLeadsOf({ ad: { id: adId, name: null } })} />}
             {tab === 'leads' && (
               // A fresh list for each form or ad it is opened for.
-              <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} source={leadsFrom}
+              <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} leadDeals={leadDeals} source={leadsFrom}
                 initialFormId={leadsOf.formId} initialAd={leadsOf.ad} onClearAd={() => setLeadsOf({})} />
             )}
             {tab === 'conversions' && (
@@ -444,6 +445,7 @@ function AdsPageContent() {
           adAccountId={adStart ? adStart.adAccountId : adSeed && 'adAccountId' in adSeed ? adSeed.adAccountId : adAccountId}
           seed={adSeed}
           pageName={create?.pageName ?? null}
+          canTotal={!!create?.totalBudget}
           start={adStart}
           onCreated={() => { freshAd.current = true; setDraftsKey((k) => k + 1); setAdsFrom('made'); openTab('ads'); }}
         />

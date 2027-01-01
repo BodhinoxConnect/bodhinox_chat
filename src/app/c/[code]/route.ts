@@ -1,5 +1,5 @@
 // GET /c/<code>: a tracked chat link or QR code (v1.3-j). Records the click, then 302 to wa.me with the link's own
-// number and text. Never a destination from the request. Unknown, malformed and archived codes, and the switch being
+// number and text, or to the link's own web address (backlog 299). Never a destination from the request. Unknown, malformed and archived codes, and the switch being
 // off, are the same plain 404. Nothing about the code, the page or the visitor is logged.
 import { NextResponse } from 'next/server';
 

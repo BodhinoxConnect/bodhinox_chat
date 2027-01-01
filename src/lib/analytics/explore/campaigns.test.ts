@@ -30,8 +30,9 @@ describe('campaigns source', () => {
     await run(['campaigns.replied']);
     const { text, values } = last();
     const params = [...text.matchAll(/account_id=\$(\d+)::uuid/g)].map((m) => Number(m[1]));
-    // The number, the campaigns, both reads of the recipients and the conversations; messages join on the conversation's account.
-    expect(params).toHaveLength(5);
+    // The number, the campaigns, whether the member has a channel list, the two looks at the chats of an
+    // Instagram campaign, both reads of the recipients and the conversations; messages join on the conversation's account.
+    expect(params).toHaveLength(8);
     for (const n of params) expect(values[n - 1]).toBe(ACCOUNT);
     expect(text).toContain('m.account_id=c.account_id');
     expect(values.filter((v) => v === week.from.toISOString())).toHaveLength(2);

@@ -42,7 +42,7 @@ export function hasForeignLink(original: string): boolean {
 async function ownPrefill(tx: TenantTransaction, accountId: string, text: string): Promise<string | null> {
   const code = parseChatLinkRef(text);
   if (!code) return null;
-  const [link] = await tx.$queryRaw<{ prefill: string }[]>`SELECT prefill FROM chat_links WHERE account_id=${accountId}::uuid AND code=${code}`;
+  const [link] = await tx.$queryRaw<{ prefill: string }[]>`SELECT prefill FROM chat_links WHERE account_id=${accountId}::uuid AND code=${code} AND web_url IS NULL`;
   return link?.prefill ?? null;
 }
 

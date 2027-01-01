@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAdObject, listAdObjects, MetaGraphInputError, updateAdObject, type MetaAdObject } from './graph';
-import { changeFields, exceedsCap, parseAdChangeInput, parseBudgetCap, showsValue } from './manage';
+import { changeFields, parseAdChangeInput, parseBudgetCap, showsValue } from './manage';
+import { exceedsCap } from './run-times';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
 const DAY = 86_400_000;

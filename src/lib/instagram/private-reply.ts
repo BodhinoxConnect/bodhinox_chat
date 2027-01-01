@@ -44,7 +44,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { timerKey } from '@/lib/flows/timer-key';
-import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramOwnerLimitsEnabled, missingScopes } from './config';
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import {
   isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
@@ -55,6 +55,9 @@ import { isNextPost, pickPublicReply, usablePublicReplies, type MediaTime } from
 import { takeNextWording, withCommenterUsername } from './public-reply-rotation';
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
 import { effectiveDmHourlyLimit, PRIVATE_REPLY_HOURLY_GUARD, sampledIn } from './owner-limits';
+import { instagramAccountLimit } from './account-limit';
+import { heldByLimit, noteAccountLimit, notePublicReplyRefusedTx, RATE_PAUSE_MS, SEND_GAP_MS, takeSendTurn } from './send-limits';
+import { JobHeldError } from '@/lib/jobs/queue';
 
 export { PRIVATE_REPLY_HOURLY_GUARD };
 
@@ -109,6 +112,7 @@ interface SendPlan {
   quickReplies?: QuickReply[];
   /** For adoptCommenterIgsid after the send: who commented, the IGSID already known, and the run that took the comment. */
   commenterId?: string | null; knownIgsid?: string | null; runId?: string | null;
+  windowFrom: Date;
 }
 
 type Plan = { kind: 'done'; outcome: PrivateReplyOutcome; /** igp-b: rate_limited, and the slot reserved. */ waitUntil?: Date } | ({ kind: 'send' } & SendPlan);
@@ -200,11 +204,19 @@ async function ownerLimitWait(tx: TenantTransaction, accountId: string, eventId:
         ORDER BY e.private_reply_wait_until DESC LIMIT ${limit})
     ) places ORDER BY at DESC OFFSET ${limit - 1} LIMIT 1`);
   if (!taken) return null;
-  const slot = slotWithinWindow(new Date(taken.at).getTime() + HOUR_MS + SLOT_MARGIN_MS, row.window_from);
+  return reserveSlot(tx, accountId, eventId, new Date(taken.at).getTime() + HOUR_MS + SLOT_MARGIN_MS, row.window_from);
+}
+
+async function reserveSlot(tx: TenantTransaction, accountId: string, eventId: string, at: number, windowFrom: Date): Promise<Date> {
+  const slot = slotWithinWindow(at, windowFrom);
   await tx.$executeRaw`UPDATE instagram_comment_events SET private_reply_wait_until=${slot}::timestamptz
     WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`;
   return slot;
 }
+
+/** Instagram limited the account at this DM (backlog 262): its next slot, after the pause deliver() stored. The event is still 'queued'. */
+const slotAfterLimit = async (tx: TenantTransaction, accountId: string, eventId: string, plan: SendPlan, now: Date): Promise<Date> =>
+  reserveSlot(tx, accountId, eventId, ((await takeSendTurn(tx, accountId, plan.instagramAccountId, now)) ?? new Date(now.getTime() + RATE_PAUSE_MS)).getTime(), plan.windowFrom);
 
 /**
  * The owner changed the hourly limit (automation-settings.ts, same transaction): the waiting DMs get new slots in the
@@ -227,8 +239,10 @@ export async function respreadWaitingReplies(tx: TenantTransaction, accountId: s
     WHERE account_id=${accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid
       AND private_reply_status IN ('sent','unknown') AND private_reply_at > ${now}::timestamptz - interval '1 hour'
     ORDER BY private_reply_at`).map((r) => new Date(r.at).getTime());
+  let earliest = now.getTime();
   const moved = waiting.map((w) => {
-    const slot = places.length < limit ? now.getTime() : places[places.length - limit] + HOUR_MS + SLOT_MARGIN_MS;
+    const slot = Math.max(earliest, places.length < limit ? now.getTime() : places[places.length - limit] + HOUR_MS + SLOT_MARGIN_MS);
+    if (instagramLimitProtectionEnabled()) earliest = slot + SEND_GAP_MS;
     places.push(slot);
     return { ...w, slot: slotWithinWindow(slot, w.window_from) };
   });
@@ -269,9 +283,13 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   if (row.contact_opted_out === true) return mark('rejected');
   if (row.account_status !== 'active' || !row.access_token_enc || missingScopes(row.scopes ?? [], 'comments').length)
     return mark('rejected');
-  if (instagramOwnerLimitsEnabled()) {
-    const waitUntil = await ownerLimitWait(tx, accountId, eventId, row, effectiveDmHourlyLimit(row.dm_hourly_limit, true), now);
+  const paced = instagramLimitProtectionEnabled();
+  if (paced || instagramOwnerLimitsEnabled()) {
+    const waitUntil = await ownerLimitWait(tx, accountId, eventId, row, effectiveDmHourlyLimit(row.dm_hourly_limit, instagramOwnerLimitsEnabled()), now);
     if (waitUntil) return { kind: 'done', outcome: 'rate_limited', waitUntil };
+    // Backlog 262: a pause, or too many at once. A DM that comes back for its slot takes no second place.
+    const turn = paced ? await takeSendTurn(tx, accountId, row.instagram_account_id, now, Boolean(row.private_reply_wait_until)) : null;
+    if (turn) return { kind: 'done', outcome: 'rate_limited', waitUntil: await reserveSlot(tx, accountId, eventId, turn.getTime(), row.window_from) };
   } else {
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM instagram_comment_events
       WHERE account_id=${accountId}::uuid AND instagram_account_id=${row.instagram_account_id}::uuid
@@ -281,7 +299,7 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   return {
     kind: 'send', commentId: row.comment_id, igUserId: row.ig_user_id, instagramAccountId: row.instagram_account_id,
     tokenEnc: row.access_token_enc, connectionKind: row.connection_kind, text: content.text, ...(content.quickReplies ? { quickReplies: content.quickReplies } : {}),
-    commenterId: row.from_igsid ?? null, knownIgsid: row.dm_igsid ?? null, runId: row.flow_run_id,
+    commenterId: row.from_igsid ?? null, knownIgsid: row.dm_igsid ?? null, runId: row.flow_run_id, windowFrom: row.window_from,
   };
 }
 
@@ -307,6 +325,10 @@ async function deliver(accountId: string, eventId: string, plan: SendPlan, now: 
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const code = metaErrorCode(error);
       console.error('[instagram] private reply rejected', { code });
+      if (instagramLimitProtectionEnabled() && instagramAccountLimit(error)) {
+        await noteAccountLimit(accountId, plan.instagramAccountId, error, now);
+        return 'throttled';
+      }
       if (isMetaThrottle(error)) return 'throttled';
       if (isMetaTokenInvalid(error)) {
         // Compare-and-set on the token this send used (a reconnect meanwhile wins) and notify owners/admins once.
@@ -344,6 +366,7 @@ async function adoptRecipient(accountId: string, plan: SendPlan, recipientId: st
 export async function handlePrivateReplyJob(accountId: string, payload: Record<string, unknown>,
   attempt?: { attempts: number; maxAttempts: number }): Promise<void> {
   void attempt;
+  if (payload.publicReply !== undefined) return runWaitingPublicReply(accountId, payload);
   if (payload.flows !== undefined) {
     await runCommentFlowJob(accountId, payload);
     return;
@@ -371,7 +394,9 @@ export async function runPrivateReply(accountId: string, payload: Record<string,
   });
   if (plan.kind === 'done') return plan.outcome;
   const outcome = await deliver(accountId, eventId, plan, now);
-  if (outcome === 'throttled') await worker(accountId, (tx) => requeue(tx, accountId, eventId, 'throttle', now));
+  if (outcome === 'throttled') await worker(accountId, async (tx) => (instagramLimitProtectionEnabled()
+    ? requeueAt(tx, accountId, [{ eventId, runAt: await slotAfterLimit(tx, accountId, eventId, plan, now) }])
+    : requeue(tx, accountId, eventId, 'throttle', now)));
   return outcome;
 }
 
@@ -403,7 +428,10 @@ export async function sendCommentPrivateReply(args: {
     if (plan.waitUntil) args.onLimitWait?.(plan.waitUntil);
     return plan.outcome;
   }
-  return deliver(accountId, eventId, plan, now);
+  const outcome = await deliver(accountId, eventId, plan, now);
+  if (outcome === 'throttled' && instagramLimitProtectionEnabled())
+    args.onLimitWait?.(await worker(accountId, (tx) => slotAfterLimit(tx, accountId, eventId, plan, now)));
+  return outcome;
 }
 
 // ---------------------------------------------------------------- comment flows
@@ -542,7 +570,9 @@ async function liveCommentTrigger(accountId: string, flowId: string, index: numb
 export type PublicReplyOutcome = 'posted' | 'unknown' | 'rejected' | 'disabled' | 'unavailable'
   | 'capped_sample' | 'capped_post' | 'capped_hour'
   /** v2.4-a: a comment recorded by a "run on recent comments" whose admin did not tick the public reply (DM only), or already answered. */
-  | 'capped_catchup';
+  | 'capped_catchup'
+  /** Backlog 262: Instagram limits the account, or many go out at once: the reply is queued and goes by itself later. */
+  | 'capped_wait';
 
 interface PublicReplyRow {
   comment_id: string; media_id: string | null; public_reply_id: string | null; public_reply_at: Date | null;
@@ -614,20 +644,30 @@ async function chooseWording(tx: TenantTransaction, accountId: string, eventId: 
  * dispatchOnce alone decides, so an unclear outcome stays 'unknown'.
  */
 export async function postCommentPublicReply(accountId: string, eventId: string, reply: string | readonly string[],
-  opts: { sample?: boolean; now?: Date; approved?: boolean } = {}): Promise<PublicReplyOutcome> {
+  opts: { sample?: boolean; now?: Date; approved?: boolean; /** Called instead of queueing: the caller tries again at that time. */ onWait?: (until: Date) => void;
+    /** This reply took its place before and comes back for it. */ reserved?: boolean } = {}): Promise<PublicReplyOutcome> {
   if (!instagramConfig()) return 'disabled';
   if (!UUID.test(accountId) || !UUID.test(eventId)) throw new Error('Invalid comment reply request');
   const v2 = igPublicReplyV2Enabled();
   const wordings = typeof reply === 'string' ? null : usablePublicReplies(reply, validCommentReply, v2);
   if (wordings ? !wordings.length : !validCommentReply(reply)) return 'rejected';
   const now = opts.now ?? new Date();
+  const paced = instagramLimitProtectionEnabled();
+  const wait = async (tx: TenantTransaction, until: Date): Promise<'capped_wait'> => {
+    if (opts.onWait) opts.onWait(until);
+    else await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
+      VALUES(${INSTAGRAM_PRIVATE_REPLY_JOB},${accountId}::uuid,${JSON.stringify({ eventId, publicReply: reply, sample: opts.sample !== false })}::jsonb,
+        ${`igpub:${eventId}`},${until},5) ON CONFLICT(dedupe_key) DO NOTHING`;
+    return 'capped_wait';
+  };
   const plan = await worker(accountId, async (tx): Promise<PublicReplyOutcome | { row: PublicReplyRow; tokenEnc: string; token: string; text: string }> => {
     const [row] = await tx.$queryRaw<PublicReplyRow[]>(Prisma.sql`
       SELECT e.comment_id, e.media_id, e.public_reply_id, e.public_reply_at, e.instagram_account_id::text AS instagram_account_id,
         a.status AS account_status, a.scopes, a.access_token_enc, a.connection_kind,
         a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n, e.public_reply_variant,
         EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
-          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id) AS attempted,
+          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id
+          AND NOT (o.status='failed' AND COALESCE(o.last_error='Refused for a limit', false))) AS attempted,
         NOT EXISTS (SELECT 1 FROM instagram_comment_catchup_runs r WHERE r.account_id=e.account_id AND r.id=e.catchup_run_id
           AND (NOT r.public_reply OR e.comment_id = ANY(r.answered_comment_ids)
             OR EXISTS (SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id AND x.instagram_account_id=e.instagram_account_id
@@ -647,6 +687,8 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
       if (!row.public_allowed && !opts.approved) return 'capped_catchup';
       const capped = await publicReplyCap(tx, accountId, row, opts.sample !== false, now);
       if (capped) return capped;
+      const turn = paced ? await takeSendTurn(tx, accountId, row.instagram_account_id, now, opts.reserved === true) : null;
+      if (turn) return wait(tx, turn);
       await tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=${now}::timestamptz
         WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`;
     }
@@ -660,7 +702,8 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
     ? await withCommenterUsername(plan.text, target.comment_id, token, target.connection_kind) : plan.text;
   let replyId: string;
   try {
-    ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => onConnection(target.connection_kind, () => replyToComment(target.comment_id, token, text))));
+    ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => onConnection(target.connection_kind, () => replyToComment(target.comment_id, token, text)),
+      { retryLimited: heldByLimit }));
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       console.error('[instagram] comment reply outcome unknown');
@@ -672,8 +715,17 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const code = metaErrorCode(error);
       console.error('[instagram] comment reply rejected', { code });
+      if (heldByLimit(error)) {
+        await noteAccountLimit(accountId, target.instagram_account_id, error, now);
+        return worker(accountId, async (tx) => {
+          await freeSlot(tx);
+          return wait(tx, (await takeSendTurn(tx, accountId, target.instagram_account_id, now)) ?? new Date(now.getTime() + RATE_PAUSE_MS));
+        });
+      }
       await worker(accountId, async (tx) => {
         await freeSlot(tx);
+        // A comment that is gone (100, subcode 33) says nothing about the account.
+        if (!isMetaTokenInvalid(error) && !(error.code === 100 && error.subcode === 33)) await notePublicReplyRefusedTx(tx, accountId, target.instagram_account_id, now);
         if (isMetaTokenInvalid(error)) {
           await recordHealthTx(tx, accountId, target.instagram_account_id, tokenEnc, 'token_invalid',
             code && /^[0-9:]{1,32}$/.test(code) ? code : null);
@@ -691,6 +743,44 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
       WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND public_reply_id IS NULL`);
   }
   return 'posted';
+}
+
+/** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so an automatic one would be a second reply. */
+export async function staffReplied(accountId: string, eventId: string): Promise<boolean> {
+  const rows = await worker(accountId, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 AS found FROM instagram_comment_events e JOIN instagram_comment_actions a
+      ON a.account_id=e.account_id AND a.instagram_account_id=e.instagram_account_id AND a.comment_id=e.comment_id
+    WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid AND a.action='reply' AND a.status IN ('queued','done','unknown') LIMIT 1`);
+  return rows.length > 0;
+}
+
+/** Our own value (Meta names none for public replies): a reply under a comment this old would look odd, so it is dropped with a reason. */
+export const PUBLIC_REPLY_MAX_WAIT_MS = 24 * HOUR_MS;
+
+/**
+ * A public reply that waited for its turn (backlog 262): { eventId, publicReply, sample }. Still not its turn: the job goes back for the new
+ * time without spending an attempt. Not posted once a team member replied or the flow or rule was switched off. What became of it is noted on the comment's flow run.
+ */
+async function runWaitingPublicReply(accountId: string, payload: Record<string, unknown>): Promise<void> {
+  const { eventId, publicReply } = payload;
+  if (typeof eventId !== 'string' || !UUID.test(eventId) || !(typeof publicReply === 'string' || (Array.isArray(publicReply) && publicReply.every((r) => typeof r === 'string'))))
+    throw new Error('Invalid private reply job');
+  const [event] = await worker(accountId, (tx) => tx.$queryRaw<{ received_at: Date; off: boolean }[]>`SELECT e.received_at,
+      EXISTS (SELECT 1 FROM flow_runs r JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id
+        WHERE r.account_id=e.account_id AND r.id=e.flow_run_id AND f.status<>'active')
+      OR EXISTS (SELECT 1 FROM instagram_comment_rules c WHERE c.account_id=e.account_id AND c.id=e.rule_id AND NOT c.active) AS off
+    FROM instagram_comment_events e WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
+  if (!event) return;
+  let until: Date | null = null;
+  const outcome = Date.now() - new Date(event.received_at).getTime() > PUBLIC_REPLY_MAX_WAIT_MS ? 'expired'
+    : event.off ? 'switched_off' : await staffReplied(accountId, eventId) ? 'staff_replied' : await postCommentPublicReply(accountId, eventId, publicReply as string | string[],
+      { sample: payload.sample !== false, reserved: true, onWait: (at) => { until = at; } });
+  if (until) throw new JobHeldError(until);
+  const posted = outcome === 'posted';
+  await worker(accountId, (tx) => tx.$executeRaw`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload)
+    SELECT account_id,flow_run_id,${posted ? 'message_sent' : outcome.startsWith('capped_') ? 'limit_reached' : 'error'},NULL,
+      ${JSON.stringify(posted ? { node_type: 'ig_comment_reply' } : { reason: `comment_reply_${outcome}` })}::jsonb
+    FROM instagram_comment_events WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid AND flow_run_id IS NOT NULL`);
 }
 
 /** Records the commenter's opt-in tap (the "Opening DM" button) once. */

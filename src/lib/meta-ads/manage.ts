@@ -19,14 +19,15 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
-import { missingCreateScopes } from './create';
+import { exceedsCap } from './run-times';
+import { endStrandedDrafts, missingCreateScopes } from './create';
 import { moneyMatchesMeta } from './currency';
 import {
   getAdObject, isMetaThrottle, isMetaTokenInvalid, listAdObjects, metaErrorCode, updateAdObject,
-  type AdObjectLevel, type MetaAdObject,
+  type AdObjectLevel, type MetaAdObject, type RunTimes,
 } from './graph';
 
 import { AD_OBJECTS_SYNC_JOB } from './schedule';
@@ -73,6 +74,7 @@ function errorCodeOf(error: unknown): string | null {
  */
 export async function handleAdObjectsSyncJob(accountId: string): Promise<void> {
   if (!metaAdsConfig()) return;
+  await endStrandedDrafts(accountId);
   const connection = await worker(accountId, (tx) => loadActiveConnectionTx(tx, accountId));
   if (!connection?.userToken || !canRead(connection.scopes)) return;
   const adAccounts = await worker(accountId, (tx) => syncedAdAccountsTx(tx, accountId, connection));
@@ -247,6 +249,8 @@ export interface AdManageView {
   maxDailyBudget: number | null;
   /** META_ADS_MANAGE_ENABLED is set (changes can be sent). */
   manageEnabled: boolean;
+  /** Only while AD_TOTAL_BUDGET_ENABLED is on: a new ad may have a total budget. */
+  totalBudget?: true;
   /** Permissions the grant lacks for changes. */
   missingScopes: string[];
   /** Permissions the grant lacks to create ads (ads_management, pages_manage_ads). */
@@ -334,6 +338,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       syncedAt: iso(connection?.objects_synced_at ?? null),
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       manageEnabled: metaAdsManageEnabled(),
+      ...(adTotalBudgetEnabled() ? { totalBudget: true as const } : {}),
       missingScopes: missingScopes(connection?.scopes ?? [], 'manage'),
       createMissingScopes: missingCreateScopes(connection?.scopes ?? []),
       pageName: connection?.page_name ?? null,
@@ -398,29 +403,8 @@ interface CachedObject {
   lifetime_budget_minor: bigint | null;
   start_time: Date | null;
   end_time: Date | null;
-}
-
-/** Days a lifetime budget is spread over (at least one). Null when the object has no end. */
-function budgetDays(object: Pick<CachedObject, 'start_time' | 'end_time'>, now: number): number | null {
-  if (!object.end_time) return null;
-  const from = Math.max(now, object.start_time?.getTime() ?? now);
-  return Math.max(1, Math.ceil((object.end_time.getTime() - from) / DAY_MS));
-}
-
-/**
- * Whether a budget breaks the workspace cap: a daily budget above it, or a
- * lifetime budget above cap x the days it runs (a lifetime budget with no end
- * date cannot be checked, so it is refused while a cap is set).
- */
-export function exceedsCap(cap: number | null, budget: { daily: number | null; lifetime: number | null },
-  object: Pick<CachedObject, 'start_time' | 'end_time'>, now: number = Date.now()): boolean {
-  if (cap === null) return false;
-  if (budget.daily !== null && budget.daily > cap) return true;
-  if (budget.lifetime !== null) {
-    const days = budgetDays(object, now);
-    if (days === null || budget.lifetime > cap * days) return true;
-  }
-  return false;
+  /** The days and hours an ad set made here runs. */
+  run_times?: RunTimes | null;
 }
 
 /** Whether a change to this object may be sent: a budget only where our minor units are Meta's (currency.ts). Pausing, resuming, dates and names always may. */
@@ -450,7 +434,8 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
     if (missingScopes(connection.scopes, 'manage').length) throw new MetaAdsError('missing_scope');
 
     const objects = await tx.$queryRaw<CachedObject[]>`
-      SELECT level, object_id, campaign_id, adset_id, name, status, daily_budget_minor, lifetime_budget_minor, start_time, end_time
+      SELECT level, object_id, campaign_id, adset_id, name, status, daily_budget_minor, lifetime_budget_minor, start_time, end_time,
+        (SELECT d.run_times FROM meta_ad_drafts d WHERE d.account_id=${actor.accountId}::uuid AND d.adset_id=meta_ad_objects.object_id AND d.run_times IS NOT NULL LIMIT 1) AS run_times
       FROM meta_ad_objects WHERE account_id=${actor.accountId}::uuid AND connection_id=${connection.id}::uuid
         AND object_id IN (SELECT unnest(ARRAY[o.object_id, o.campaign_id, o.adset_id]) FROM meta_ad_objects o
           WHERE o.account_id=${actor.accountId}::uuid AND o.object_id=${input.objectId})`;
@@ -488,7 +473,7 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
         // Ad sets carry the schedule; a lifetime budget is re-checked over the new dates.
         if (object.level !== 'adset') throw new MetaAdsError('invalid_request');
         fromValue = object.end_time?.toISOString() ?? null;
-        if (exceedsCap(cap, { daily: null, lifetime }, { start_time: object.start_time, end_time: new Date(input.value) }, now)) {
+        if (exceedsCap(cap, { daily: null, lifetime }, { ...object, end_time: new Date(input.value) }, now)) {
           throw new MetaAdsError('over_budget_cap');
         }
         break;

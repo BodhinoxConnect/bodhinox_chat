@@ -91,6 +91,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('[WA-04] broadcast dispatch under concu
   });
 
   it('[batch-5] a pass out of time queues the next pass; together they send each recipient exactly once', async () => {
+    vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
     const broadcastId = await newBroadcast();
     const first = dispatchJob(broadcastId);
     // The clock jumps past the 30 s budget once two recipients are sent.
@@ -98,7 +99,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('[WA-04] broadcast dispatch under concu
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + (sends.calls.length >= 2 ? 31_000 : 0));
     try {
       await handleJob(first);
-    } finally { clock.mockRestore(); }
+    } finally { clock.mockRestore(); vi.unstubAllEnvs(); }
     expect(sends.calls).toHaveLength(2);
     const afterFirst = await recipients(broadcastId);
     expect(afterFirst.filter((r) => r.status === 'sent')).toHaveLength(2);

@@ -38,6 +38,7 @@ interface Item {
   intent: string | null;
   reply: string;
   autoApproved: boolean;
+  errorCode?: string | null;
   comment: { available: boolean; text: string | null; username: string | null } | null;
 }
 interface Loaded { settings: Settings; items: Item[] }
@@ -236,6 +237,7 @@ export function AiCommentsPanel() {
                     {item.autoApproved && <Badge variant="outline">{t('autoApprovedBadge')}</Badge>}
                   </div>
                   <p className="text-muted-foreground whitespace-pre-wrap">{item.reply}</p>
+                  {item.errorCode === 'waited_too_long' && <p className="text-destructive text-xs">{t('waitedTooLong')}</p>}
                   {item.status === 'unknown' && <p className="text-destructive text-xs">{t('reconcile')}</p>}
                 </div>
               ))}

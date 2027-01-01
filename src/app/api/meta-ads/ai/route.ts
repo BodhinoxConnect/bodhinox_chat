@@ -13,6 +13,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { loadAiConfig } from '@/lib/ai/config';
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
 import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, AD_IMAGE_SHAPES, AD_TONES, canGenerateImages, generateAdImage, suggestAdCopy, type AdCopyKind, type AdImageShape, type AdTone } from '@/lib/ai/ad-creative';
+import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { AiError } from '@/lib/ai/types';
 import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { isAdImage, uploadImageForAd } from '@/lib/meta-ads/create';
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
       const language = typeof body?.language === 'string' && /^[A-Za-z ()-]{2,40}$/.test(body.language) ? body.language : null;
       const tone = body?.tone as AdTone | undefined;
       if (!KINDS.includes(kind) || !brief || brief.length > AD_BRIEF_MAX || (tone !== undefined && !AD_TONES.includes(tone))) return metaAdsErrorResponse('invalid_request');
-      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
+      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { memberId: userId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
       const variants = await suggestAdCopy({ config, kind, brief, language, tone, hooks: meter.hooks }).catch(async (error: unknown) => {
         await meter.finish(error);
         throw error;
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     const shape = body?.shape as AdImageShape | undefined;
     if (!/^\d{1,32}$/.test(adAccountId) || !prompt || prompt.length > AD_IMAGE_PROMPT_MAX || (shape !== undefined && !AD_IMAGE_SHAPES.includes(shape))) return metaAdsErrorResponse('invalid_request');
     if (!canGenerateImages(config)) return NextResponse.json({ error: 'image_not_supported' }, { status: 400, headers: NO_STORE });
-    const meter = requestMeter(accountId, IMAGE_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
+    const meter = requestMeter(accountId, IMAGE_TOKENS, { memberId: userId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
     let bytes: Uint8Array;
     try {
       await meter.hooks.beforeAttempt();
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...uploaded, preview: `data:${mime};base64,${Buffer.from(bytes).toString('base64')}` }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof AiError) return NextResponse.json({ error: error.code }, { status: error.status, headers: NO_STORE });
+    // The ad screens show a code in the member's language, not a server text.
+    if (error instanceof AiMemberLimitError) return NextResponse.json({ error: 'member_limit' }, { status: 402, headers: NO_STORE });
     return metaAdsRouteError(error);
   }
 }

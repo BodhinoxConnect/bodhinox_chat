@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SECTION_IDEA_LIMITS } from "@/lib/ai/section-writer-limits";
 import type { ShopChange, ShopProposal } from "@/lib/ai/shop-changer-limits";
 import { authFetch } from "@/lib/auth/client";
+import { MEMBER_LIMIT } from "@/lib/auth/errors";
 import { parseSection } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
 import { mainPageOf, newId, withSections } from "./builder-pages";
@@ -38,11 +39,11 @@ export function AiChangeDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ idea: aiIdea, template: doc.template, theme: { colors, layout, style }, sections, hasMain: !!mainPageOf(doc, sectionPage) }),
     }).catch(() => null);
-    const data = (await res?.json().catch(() => ({}))) as { proposal?: ShopProposal; code?: string } | undefined;
+    const data = (await res?.json().catch(() => ({}))) as { proposal?: ShopProposal; code?: string; error?: string } | undefined;
     setBusy(false);
     const proposal = data?.proposal;
     if (!res?.ok || !proposal || now.current !== doc) {
-      setProblem(t(data?.code === "ai_not_configured" ? "writer.errors.ai_not_configured" : data?.code === "invalid" ? "writer.sectionInvalid"
+      setProblem(data?.code === MEMBER_LIMIT && data.error ? data.error : t(data?.code === "ai_not_configured" ? "writer.errors.ai_not_configured" : data?.code === "invalid" ? "writer.sectionInvalid"
         : res?.status === 402 || res?.status === 429 ? "writer.errors.limit" : "aiChange.failed"));
       return;
     }

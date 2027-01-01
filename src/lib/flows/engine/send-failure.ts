@@ -29,6 +29,10 @@ import { likePrefix } from '../replay';
 import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR, SEND_FAILURE_VAR_REASON, WINDOW_PRECHECK_NODE_TYPES, sendFailureNext } from '../send-failure-port';
 import type { FlowNodeRow, FlowRunRow } from '../types';
 import { setRunVars } from './commerce';
+import { notifyBlankMessage } from '@/lib/notifications/failure-alerts';
+import { BlankMessageError } from '@/lib/instagram/errors';
+import { endRun } from './control';
+import { parkAfterLimit, StepStoppedError } from './limit-hold';
 import { type AdminClient, logEvent } from './run';
 
 const CODE = /^[a-z0-9_]{1,64}$/;
@@ -60,6 +64,9 @@ const COMMERCE_CODES = new Set(['invalid_message', 'contact_blocked', 'no_addres
 
 /** Meta codes for "something went wrong / try later" (1, 2, 131000): not a clear refusal even on a 4xx. */
 const UNCLEAR_META_CODES = new Set([1, 2, 131000]);
+
+/** Why a step sent nothing: its message was empty once the variables were filled in (backlog 267). */
+export const BLANK_MESSAGE = 'blank_message';
 
 /** A refusal's reason code, or null when the error is not a definite refusal. Matched by error name, so a test double or second copy of a class still counts. */
 export function sendFailureCode(err: unknown): string | null {
@@ -161,10 +168,23 @@ export async function recordedFailurePath(db: AdminClient, run: FlowRunRow, node
   return next;
 }
 
-/** The step's send threw `err`: where the run continues, or null to end it as before. */
+/**
+ * The step's send threw `err`: where the run continues, or null to end it as before. Refused only because Instagram limits the account:
+ * the step waits and is tried again (StepStoppedError, caught by advanceFromNodeKey). Nothing left to send once the variables were filled
+ * in (backlog 267): owners and admins are told which step, and a step without a Failed path ends the run with that reason.
+ */
 export async function divertSendFailure(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, err: unknown): Promise<string | null> {
+  await parkAfterLimit(db, run, node, err);
+  const blank = err instanceof BlankMessageError;
+  if (blank) {
+    await logEvent(db, run.id, 'error', node.node_key, { reason: BLANK_MESSAGE });
+    await notifyBlankMessage({ accountId: run.account_id, kind: 'flow', sourceId: run.flow_id, stepType: node.node_type });
+  }
   const code = sendFailureCode(err);
-  return code ? takeSendFailurePath(db, run, node, code) : null;
+  const next = code ? await takeSendFailurePath(db, run, node, code) : null;
+  if (!blank || next) return next;
+  await endRun(db, run.id, 'failed', BLANK_MESSAGE);
+  throw new StepStoppedError({ outcome: 'completed' });
 }
 
 /**

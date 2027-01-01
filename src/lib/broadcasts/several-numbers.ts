@@ -40,9 +40,9 @@ export const notOnFilter = (numberIds: readonly string[], mainId: string | null 
 export function everyNumberSql(alias: string, usable: (id: Prisma.Sql) => Prisma.Sql): Prisma.Sql {
   const b = Prisma.raw(alias);
   const people = Prisma.sql`FROM broadcast_recipients pn WHERE pn.account_id=${b}.account_id AND pn.broadcast_id=${b}.id`;
+  // Stops at the first person on another number; `usable` is asked per person, so callers give it a list that is read once.
   return Prisma.sql`(CASE WHEN ${b}.number_mode IS NULL OR NOT EXISTS (SELECT 1 ${people}) THEN ${usable(Prisma.sql`${b}.whatsapp_config_id`)}
-    ELSE NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT COALESCE(pn.whatsapp_config_id, ${b}.whatsapp_config_id) AS id ${people}) n
-      WHERE (${usable(Prisma.sql`n.id`)}) IS NOT TRUE) END)`;
+    ELSE NOT EXISTS (SELECT 1 ${people} AND (${usable(Prisma.sql`COALESCE(pn.whatsapp_config_id, ${b}.whatsapp_config_id)`)}) IS NOT TRUE) END)`;
 }
 
 /**
@@ -63,6 +63,16 @@ export async function numbersInUse(tx: TenantTransaction, accountId: string, bro
   // Whoever waits has a number (see above): never another one instead.
   if (rows.some((row) => row.id === null)) throw new Error('Campaign number missing');
   return rows as { id: string; people: number }[];
+}
+
+/** People of a sending campaign with several numbers wait, and no job other than `jobId` goes on with them. */
+export async function waitsWithoutPass(tx: TenantTransaction, accountId: string, broadcastId: string, jobId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts b
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND b.number_mode IS NOT NULL
+      AND EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=b.account_id AND r.broadcast_id=b.id AND r.status='pending')
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.status IN ('pending','running')
+        AND j.id<>${jobId}::uuid AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'scope' IS DISTINCT FROM 'failed')`;
+  return rows.length > 0;
 }
 
 /**

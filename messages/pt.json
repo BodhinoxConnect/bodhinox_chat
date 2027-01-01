@@ -3190,7 +3190,8 @@
         "blocked": "Bloqueado",
         "opted_out": "Descadastrado",
         "joined_before": "Está ou já esteve nesta sequência",
-        "no_address": "Não pode ser contatado no canal dela"
+        "no_address": "Não pode ser contatado no canal dela",
+        "no_access": "Em um canal ao qual você não tem acesso"
       },
       "notRunning": "Esta sequência está desativada. Eles entram agora, e as mensagens saem quando ela for ativada.",
       "tooMany": "Uma sequência aceita no máximo {max, number} contatos por vez. Escolha menos contatos.",
@@ -3465,6 +3466,9 @@
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
+      "heldByMetaTitle": "A Meta está retendo {count, plural, one {# mensagem} other {# mensagens}} para verificar as reações.",
+      "heldByMetaHint": "A própria Meta as envia ou descarta. A primeira está retida desde {date}.",
+      "heldByMeta": "Retida pela Meta",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
@@ -3541,6 +3545,7 @@
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
         "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
+        "held_dropped": "Pausada porque a Meta reteve mensagens da sua empresa e depois as descartou por causa das reações (135000). Elas não são enviadas de novo. Veja a análise da Meta no WhatsApp Manager antes de retomar.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -4575,7 +4580,9 @@
         "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar.",
         "followRemembered": "Visto seguindo nos últimos 30 dias, não foi perguntado de novo",
         "followSentAnyway": "As tentativas acabaram, continuou sem seguir",
-        "followTryNotCounted": "Não foi possível contar a tentativa, então a pessoa é perguntada de novo"
+        "followTryNotCounted": "Não foi possível contar a tentativa, então a pessoa é perguntada de novo",
+        "blankMessage": "Nada foi enviado: a mensagem ficou vazia depois de preencher as variáveis",
+        "limitWait": "Aguardando: o Instagram limitou as mensagens desta conta"
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -8387,7 +8394,7 @@
       "noNumberPicked": "O Facebook não retornou nenhum número. Conclua todas as etapas na janela do Facebook e tente novamente.",
       "bizAppUnsupported": "Este número está em uso no app WhatsApp Business. Ainda não é possível conectar um número do app WhatsApp Business; use um número que não esteja no app.",
       "pinTitle": "Guarde seu PIN de duas etapas",
-      "pinDescription": "Definimos este PIN de verificação em duas etapas de 6 dígitos no número. Ele aparece só uma vez; guarde-o em um lugar seguro. Você vai precisar dele para migrar o número depois.",
+      "pinDescription": "Enviamos à Meta este PIN de verificação em duas etapas de 6 dígitos para o número. Ele aparece só uma vez; guarde-o em um lugar seguro, você pode precisar dele depois. Se o número já tinha um PIN, aquele continua valendo.",
       "pinDone": "Já guardei",
       "existingPinTitle": "PIN de verificação em duas etapas",
       "existingPinDescription": "Se este número já tem um PIN de verificação em duas etapas, digite-o para que a Meta possa registrar o número. Deixe em branco se não houver: definiremos um novo PIN e o mostraremos a você uma única vez.",
@@ -8400,7 +8407,19 @@
       "bizAppConnected": "{name} está conectado. Mantenha o app WhatsApp Business aberto no seu celular enquanto importamos seus contatos e conversas.",
       "bizAppTitle": "Conecte seu número do app WhatsApp Business",
       "bizAppDescription": "Você continua usando o app WhatsApp Business no celular e também pode responder pelo Bodhinox Connect. Na janela do Facebook, informe o número e siga os passos mostrados no seu celular.",
-      "bizAppKeepOpen": "Mantenha o app aberto até terminarmos. Se você concordar no app, importamos seus contatos e até 6 meses de conversas; conversas importadas nunca iniciam automações nem respostas de IA."
+      "bizAppKeepOpen": "Mantenha o app aberto até terminarmos. Se você concordar no app, importamos seus contatos e até 6 meses de conversas; conversas importadas nunca iniciam automações nem respostas de IA.",
+      "popup": {
+        "registered": "Este número já está registrado no WhatsApp. Use outro número, ou desconecte-o lá, aguarde alguns minutos e tente novamente.",
+        "inUse": "Este número está em uso no WhatsApp. Use outro número. Ou exclua antes a conta do WhatsApp dele: isso apaga a conta e as conversas para sempre.",
+        "onWhatsApp": "Este número está no WhatsApp, não no app WhatsApp Business. Passe-o para o app WhatsApp Business no seu celular e tente novamente, ou use outro número.",
+        "disconnecting": "Este número ainda está sendo desconectado de uma conexão anterior. Isso leva de alguns minutos a mais de um dia. Tente mais tarde ou use outro número.",
+        "otherPortfolio": "Este número está em um portfólio empresarial que você não administra. Peça a um administrador acesso de administrador ou que remova o número e tente novamente.",
+        "managed": "Outro provedor administra a conta deste número. Peça que ele remova o número e tente novamente.",
+        "ownAccount": "Este número está em outra conta do WhatsApp Business do seu portfólio empresarial. Remova-o dela no WhatsApp Manager e tente novamente.",
+        "billed": "Este número é cobrado por outro provedor. Use outro número. Ou faça backup das conversas, desconecte-o e reconecte-o no app WhatsApp Business e comece aqui de novo.",
+        "twoStepOn": "A confirmação em duas etapas está ativada neste número. Desative-a no WhatsApp Manager e tente novamente.",
+        "notEligible": "Este número ainda não pode ser conectado. Continue usando-o no app WhatsApp Business e tente mais tarde, ou use outro número."
+      }
     },
     "businessProfile": {
       "title": "Perfil comercial",
@@ -9142,6 +9161,9 @@
       "checkNow": "Verificar agora",
       "statusActive": "Conectada",
       "statusTokenInvalid": "O acesso expirou. Reconecte para continuar respondendo.",
+      "sendsLimited": "O Instagram limitou as mensagens desta conta. As mensagens automáticas esperam e continuam sozinhas por volta de {date}. Você ainda pode responder manualmente.",
+      "sendsBlocked": "O Instagram bloqueou temporariamente as mensagens desta conta. As mensagens automáticas esperam e tentamos de novo por volta de {date}. Abra Status da conta no app do Instagram para ver o motivo.",
+      "publicReplyRefused": "O Instagram recusou uma resposta pública a um comentário em {date}. Verifique no app do Instagram se a publicação permite comentários e se a conta não está restrita.",
       "statusPermissionMissing": "Permissão ausente: {feature} precisa de {scopes}",
       "statusDisconnected": "Desconectada",
       "neverReceived": "Nenhuma mensagem recebida ainda",
@@ -9227,12 +9249,20 @@
         "token_invalidBody": "Reconecte a conta em Configurações → Instagram para continuar respondendo.",
         "permission_missingTitle": "{name}: permissão do Instagram ausente",
         "permission_missingBody": "Reconecte a conta em Configurações → Instagram e conceda a permissão de mensagens.",
+        "sendsLimitedTitle": "{name}: o Instagram limitou as mensagens",
+        "sendsLimitedBody": "As mensagens automáticas esperam e continuam sozinhas em cerca de {minutes} minutos. Você ainda pode responder manualmente.",
+        "sendsBlockedTitle": "{name}: o Instagram bloqueou temporariamente as mensagens",
+        "sendsBlockedBody": "As mensagens automáticas esperam e tentamos de novo em cerca de {hours, plural, one {# hora} other {# horas}}. Abra Status da conta no app do Instagram para ver o motivo.",
+        "publicReplyRefusedTitle": "{name}: uma resposta pública a um comentário foi recusada",
+        "publicReplyRefusedBody": "Verifique no app do Instagram se a publicação permite comentários e se a conta não está restrita.",
         "postFailedTitle": "{name}: uma publicação não foi publicada",
         "postFailedBody": "O Instagram não a aceitou. Abra a publicação para ver o motivo.",
         "postNotPublishedTitle": "{name}: uma publicação precisa de atenção",
         "postNotPublishedBody": "Ela não foi publicada no horário. Abra a publicação para ver o motivo e tente de novo.",
         "postUnclearTitle": "{name}: confira uma publicação no Instagram",
-        "postUnclearBody": "O Instagram não a confirmou. Olhe primeiro no Instagram, depois abra a publicação e diga o que você vê."
+        "postUnclearBody": "O Instagram não a confirmou. Olhe primeiro no Instagram, depois abra a publicação e diga o que você vê.",
+        "blankMessageTitle": "{name}: uma mensagem vazia não foi enviada",
+        "blankMessageBody": "A etapa “{step}” ficou sem texto depois de preencher as variáveis. Abra o histórico e confira as variáveis desta etapa."
       },
       "chooser": {
         "title": "Conectar Instagram",
@@ -11257,7 +11287,8 @@
       "webhookInvalidHeader": "send_webhook: um cabeçalho não é permitido ou tem uma quebra de linha",
       "webhookUncertain": "send_webhook: o destino não respondeu, então ele pode ou não ter recebido a solicitação; ela não será enviada de novo",
       "webhookRefused": "send_webhook: não foi possível enviar a solicitação para este destino",
-      "notifyInvalid": "notify_team precisa de destinatários e de texto"
+      "notifyInvalid": "notify_team precisa de destinatários e de texto",
+      "blankMessage": "Nada foi enviado: a mensagem ficou vazia depois de preencher as variáveis"
     }
   },
   "ErrorPages": {
@@ -11886,7 +11917,10 @@
       "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
       "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
       "payuNotEnabled": "O PayU não está disponível.",
-      "providerNotConnected": "Esse provedor de pagamento não está conectado."
+      "providerNotConnected": "Esse provedor de pagamento não está conectado.",
+      "invalid_items": "Adicione de 1 a 20 itens, cada um com um nome de até 80 caracteres, uma quantidade de 1 a 9999 e um preço.",
+      "items_total": "O valor não é a soma dos itens. Recarregue a página e tente de novo.",
+      "items_off": "Itens e data de expiração não estão ativados aqui. Recarregue a página e tente de novo."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -12422,7 +12456,10 @@
       "metaDeleteFailed": "O WhatsApp não conseguiu remover o formulário, então nada foi excluído. Tente novamente em instantes.",
       "metaValidationFailed": "O WhatsApp recusou o formulário. Revise os erros e tente novamente.",
       "invalidCursor": "Este link de página não é mais válido. Recarregue as respostas.",
+      "invalidDates": "Escolha datas válidas. A data inicial não pode ser posterior à data final.",
+      "invalidFormat": "Escolha CSV ou Excel.",
       "exportTooLarge": "As exportações são limitadas a {max, number} respostas.",
+      "excelTooLarge": "Um arquivo Excel deste formulário comporta até {max, number} respostas. Escolha menos dias, ou CSV.",
       "csvSubmittedAt": "Enviado em",
       "csvContactName": "Nome do contato",
       "csvPhone": "Telefone",
@@ -12447,7 +12484,11 @@
       "pinLocked": "A Meta bloqueou temporariamente as tentativas de PIN deste número após muitos PINs incorretos. Aguarde um pouco e tente novamente com o PIN correto.",
       "notFound": "Este número não está mais salvo neste espaço de trabalho. Inicie Conectar com o Facebook novamente.",
       "coexistenceDisabled": "Ainda não é possível conectar um número que está no app WhatsApp Business. Use um número que não esteja no app.",
-      "notOnBusinessApp": "A Meta não informou que este número foi conectado pelo app WhatsApp Business. Comece de novo e conclua todos os passos no app do seu celular."
+      "notOnBusinessApp": "A Meta não informou que este número foi conectado pelo app WhatsApp Business. Comece de novo e conclua todos os passos no app do seu celular.",
+      "notVerified": "Este número não está verificado. Verifique-o com um código por SMS ou ligação no WhatsApp Manager e conecte de novo com o Facebook.",
+      "recentlyDeleted": "Este número acabou de ser excluído da conta antiga. Aguarde 5 minutos e conecte de novo com o Facebook.",
+      "tooManyTries": "Este número foi registrado vezes demais. A Meta bloqueia novas tentativas por até 72 horas. Aguarde e tente uma só vez.",
+      "releaseUnfinished": "Uma liberação anterior deste número não terminou. Quem a fez precisa liberar de novo: com “Desconectar e liberar número” aqui, ou o provedor antigo. Depois tente novamente."
     },
     "businessProfile": {
       "readFailed": "Não foi possível carregar o perfil comercial do WhatsApp. Tente novamente.",
@@ -12544,6 +12585,8 @@
       "manageNotEnabled": "Alterar anúncios pelo Bodhinox ainda não está ativado.",
       "changePending": "Já há uma alteração a caminho da Meta. Aguarde até terminar.",
       "overBudgetCap": "Isso gastaria por dia mais do que o limite de orçamento diário do seu espaço de trabalho permite.",
+      "endDatePassed": "A data de término já passou ou falta menos de um dia. Comece um novo anúncio a partir deste e escolha outra data de término.",
+      "noScheduledTime": "Nenhum dos dias escolhidos fica entre o início e o término.",
       "nameTaken": "Já existe um público com esse nome nesta conta de anúncios.",
       "allChatsOnly": "Somente membros que podem ver todas as conversas podem ver este segmento.",
       "limitReached": "Este espaço atingiu o limite de públicos. Remova um primeiro.",
@@ -13540,6 +13583,7 @@
       "exportError": "Não foi possível exportar as respostas.",
       "emptyTitle": "Nenhuma resposta ainda",
       "emptyDesc": "As respostas aparecem aqui assim que os contatos enviam o formulário.",
+      "emptyDates": "Nenhuma resposta nestas datas",
       "colDate": "Enviado em",
       "colContact": "Contato",
       "unnamed": "Contato sem nome",
@@ -13602,6 +13646,19 @@
         "help": "Ainda não é compatível. Por enquanto, use outro número.",
         "helpEnabled": "Continue usando o app no celular e responda aqui também. Tenha o celular com o app por perto."
       },
+      "provider": {
+        "title": "Meu número está com outro provedor",
+        "help": "O que fazer primeiro e o que vem com o número.",
+        "stays": "Seu número, o nome de exibição e a classificação de qualidade continuam iguais.",
+        "access": "Se o número está em um portfólio empresarial da Meta que você não administra, peça antes acesso de administrador ao administrador dele.",
+        "twoStep": "Abra as configurações do número no WhatsApp Manager. Se aparecer Confirmação em duas etapas, desative-a; a Meta envia por e-mail um link para confirmar.",
+        "both": "Você não precisa deixar o provedor antigo primeiro. Por padrão, os dois recebem cada mensagem.",
+        "routing": "O Conversation Routing no Meta Business Suite pode mudar quem recebe as mensagens. Confira antes de desativar respostas automáticas em qualquer lugar.",
+        "release": "Não libere nem cancele o registro do número em nenhum provedor: ele pode ficar fora do ar nos dois.",
+        "leaves": "Os modelos aprovados ficam com o provedor antigo: crie-os de novo aqui. As conversas antigas não aparecem aqui.",
+        "next": "Avançar",
+        "back": "Voltar"
+      },
       "manual": {
         "title": "Já tenho os dados da API",
         "help": "Informe você mesmo o ID do número de telefone e o token de acesso."
@@ -13641,6 +13698,9 @@
       "statusDisconnected": "Desconectado",
       "phoneNumberIdLabel": "ID do número de telefone {id}",
       "wabaIdLabel": "WABA {id}",
+      "downloadCsv": "Baixar CSV",
+      "phoneNumber": "Número de telefone",
+      "problem": "Problema",
       "empty": "Nenhum número conectado ainda.",
       "select": "Ver",
       "selected": "Visualizando",
@@ -16152,7 +16212,19 @@
           "standaloneSave": "Esta página ainda não é pública. Salve para torná-la pública, mesmo sem uma loja publicada.",
           "standaloneStays": "Depois de salva, esta página continua pública mesmo se você despublicar a loja. Para ocultá-la, desative-a aqui.",
           "standaloneClosed": "Esta página fica fechada enquanto a loja estiver bloqueada com senha ou marcada como em breve.",
-          "standaloneLocked": "Seu plano não inclui uma página de links sem loja."
+          "standaloneLocked": "Seu plano não inclui uma página de links sem loja.",
+          "sharing": "Pesquisa e compartilhamento",
+          "gallery": "Galeria",
+          "galleryHint": "Imagens e vídeos MP4 da sua biblioteca de mídia, mostrados na página nesta ordem. Até {max} arquivos, sendo no máximo {videos} vídeos.",
+          "galleryAdd": "Adicionar imagem ou vídeo",
+          "galleryCaption": "Legenda (opcional)",
+          "galleryAlt": "Legenda de {name}",
+          "galleryRemove": "Remover {name}",
+          "galleryType": "Escolha uma imagem PNG, JPEG, WebP ou GIF, ou um vídeo MP4.",
+          "galleryTwice": "Este arquivo já está na galeria.",
+          "galleryVideosFull": "A galeria aceita até {videos} vídeos.",
+          "sharingHint": "Como esta página aparece no Google e quando o link é compartilhado. Deixe um campo vazio para usar o título, a descrição e a imagem da loja.",
+          "sharingAlone": "Os motores de busca não mostram esta página enquanto não tiver uma loja publicada. Estes campos mudam a pré-visualização que as pessoas veem quando você compartilha o link."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",
@@ -20469,7 +20541,8 @@
         "product": "Produto",
         "category": "Categoria",
         "collection": "Coleção",
-        "post": "Post"
+        "post": "Post",
+        "link_page": "Página de links"
       },
       "copyLink": "Copiar link",
       "copied": "Link copiado. Só a equipe conectada consegue abrir.",
@@ -20478,6 +20551,7 @@
       "deleteError": "Não foi possível excluir o arquivo.",
       "deleteTitle": "Excluir este arquivo?",
       "deleteBody": "Sai da sua biblioteca. Se mensagens ou outros recursos ainda usarem, o arquivo é mantido para eles.",
+      "deleteWebForm": "Um formulário web que ofereça este arquivo passará a mostrar só a mensagem.",
       "deleteUsedBody": "Sua loja usa este arquivo. Ele sai da biblioteca, e a loja continua mostrando até você substituir lá."
     },
     "shopifyLinkFailed": {
@@ -20626,7 +20700,8 @@
       "actionFailed": "Não deu certo. Tente novamente.",
       "loadFailed": "Não foi possível carregar os links de pagamento.",
       "loadMore": "Carregar mais",
-      "noDescription": "Sem descrição"
+      "noDescription": "Sem descrição",
+      "itemsCount": "{count, plural, one {# item} other {# itens}}"
     },
     "create": {
       "title": "Adicionar link de pagamento",
@@ -20640,7 +20715,18 @@
       "failed": "Não foi possível criar o link.",
       "copy": "Copiar link",
       "copyFailed": "Não foi possível copiar.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "items": "Itens",
+      "itemNumber": "Item {number}",
+      "itemName": "Nome do item",
+      "itemQuantity": "Quantidade",
+      "itemPrice": "Preço por unidade",
+      "addItem": "Adicionar item",
+      "removeItem": "Remover item {number}",
+      "total": "Total",
+      "expires": "Expira em",
+      "expiresNone": "Sem data",
+      "itemIncomplete": "Dê a cada item um nome, uma quantidade e um preço como {example}."
     },
     "tabs": {
       "links": "Links de pagamento",
@@ -21289,6 +21375,8 @@
     "deleted": "Arquivo excluído",
     "hidden": "Removido da biblioteca. O arquivo foi mantido porque uma mensagem recente, um modelo ou um fluxo ainda o usa.",
     "hiddenByAgent": "Removido da biblioteca, mas um agente de IA ainda envia este arquivo. Para parar, remova-o também do agente.",
+    "webFormStopped": "O formulário web que oferecia este arquivo agora mostra só a mensagem.",
+    "webFormsStopped": "Formulários web que agora mostram só a mensagem: {forms}",
     "deleteForbidden": "Somente um administrador ou quem enviou este arquivo pode excluí-lo.",
     "deleteFailed": "Não foi possível excluir o arquivo. Tente novamente.",
     "settingsTitle": "Biblioteca de mídia",
@@ -21373,6 +21461,7 @@
       "not_configured": "A transcrição não está configurada.",
       "switched_off": "As transcrições de notas de voz estão desativadas.",
       "quota": "O limite de IA deste mês acabou.",
+      "member_limit": "A pessoa que pediu isto já usou o próprio limite de IA deste mês. Um administrador pode aumentá-lo.",
       "timeout": "A transcrição demorou demais.",
       "unavailable": "O serviço de transcrição está ocupado.",
       "provider_error": "Não foi possível transcrever a nota de voz."
@@ -24039,6 +24128,45 @@
       "spamNote": "Chats em Spam não são incluídos.",
       "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes.",
       "numberRefused": "Sem acesso a este número"
+    },
+    "campaignReports": {
+      "title": "Reações, descadastros e pausas",
+      "reactions": "{count, plural, one {# pessoa reagiu} other {# pessoas reagiram}}",
+      "topEmojis": "Emojis mais usados",
+      "reactionsKnown": "As reações são conhecidas em {known} de {sent} mensagens.",
+      "optOuts": "{count, plural, one {# pessoa se descadastrou depois desta campanha} other {# pessoas se descadastraram depois desta campanha}}",
+      "optOutsNote": "Saíram do marketing por WhatsApp em até 72 horas após a mensagem. Se várias campanhas se encaixam, conta a mais recente. Importações e alterações em massa não contam.",
+      "history": "Pausas e cancelamento",
+      "historyEmpty": "Nunca foi pausada nem cancelada",
+      "historyMore": "Só as últimas {count} são mostradas.",
+      "since": "Registrado desde {date}. Pausas anteriores não são mostradas.",
+      "reasons": {
+        "spam_limit": "Limite de spam da Meta",
+        "payment_issue": "Problema de pagamento na Meta",
+        "products_unavailable": "Um produto não estava disponível",
+        "max_price": "Preço máximo definido na Meta",
+        "template_unavailable": "Modelo pausado ou recusado pela Meta",
+        "token_invalid": "O número precisa ser reconectado",
+        "awaiting_template": "Aguardando a aprovação do modelo",
+        "template_changed": "O modelo mudou",
+        "cost_cap": "Limite de custo atingido",
+        "offer_ended": "A oferta terminou",
+        "plan_limit": "Limite do plano atingido",
+        "not_sending": "O envio parou",
+        "held_dropped": "A Meta descartou mensagens retidas",
+        "other": "Outro motivo"
+      },
+      "noVersion": "Sem versão",
+      "versionsFailed": "Não foi possível carregar as versões. O arquivo tem só os números da campanha inteira.",
+      "tagTitle": "Mensagens fora de campanhas por etiqueta",
+      "tagSub": "{messages, plural, one {# mensagem} other {# mensagens}} para {customers, plural, one {# cliente} other {# clientes}}",
+      "tag": "Etiqueta",
+      "noTag": "Sem etiqueta",
+      "customers": "Clientes",
+      "tagNote": "Usa as etiquetas que os clientes têm hoje. Um cliente com duas etiquetas está nas duas linhas, então as linhas não somam o total.",
+      "tagMore": "{count, plural, one {Mais # etiqueta não aparece na lista.} other {Mais # etiquetas não aparecem na lista.}}",
+      "tagEmpty": "Nenhuma mensagem fora de campanhas neste período",
+      "limited": "Só são contados os números e canais aos quais você tem acesso."
     }
   },
   "Ads": {
@@ -24232,6 +24360,15 @@
           "outcome_unknown": "pode estar na planilha; veja Para revisar em Configurações",
           "error": "houve um erro do nosso lado"
         }
+      },
+      "pipeline": {
+        "add": "Adicionar ao funil",
+        "open": "Abrir no funil",
+        "none": "Fora do funil",
+        "added": "Adicionado ao funil",
+        "already": "Já está aberto em um funil",
+        "failed": "Não foi possível adicionar ao funil",
+        "campaignStage": "Uma campanha não pode ir para uma única etapa. Limpe o filtro de etapa para enviar."
       }
     },
     "conversions": {
@@ -24515,6 +24652,7 @@
       "whatsappNote": "Primeiro vincule seu número do WhatsApp Business à sua Página do Facebook (Configurações > Contas vinculadas).",
       "name": "Nome",
       "dailyBudget": "Orçamento diário ({currency})",
+      "totalBudget": "Orçamento total ({currency})",
       "budgetInvalid": "Informe um valor maior que 0.",
       "gender": "Gênero",
       "genders": {
@@ -24525,6 +24663,10 @@
       "start": "Início",
       "end": "Término (opcional)",
       "endHint": "Pelo menos um dia após o início. Deixe vazio para continuar até você pausar.",
+      "endHintTotal": "Um orçamento total precisa de uma data de término, pelo menos um dia após o início.",
+      "hours": "Veicular só em certos dias e horários",
+      "hoursHelp": "No fuso horário da sua conta de anúncios na Meta.",
+      "days": "Dias",
       "countries": "Países",
       "removeCountry": "Remover {country}",
       "primaryText": "Texto principal",
@@ -24547,10 +24689,12 @@
       "imageAlt": "A imagem do anúncio",
       "imageRules": "JPG ou PNG, até 8 MB. Imagens quadradas funcionam melhor.",
       "dailyBudgetPlain": "Orçamento diário",
+      "totalBudgetPlain": "Orçamento total",
       "schedule": "Programação",
       "noEnd": "sem data de término",
       "audience": "Público",
       "reviewNote": "“Publicar” envia o anúncio para a revisão da Meta e ele é veiculado após a aprovação, gastando até o orçamento diário. “Salvar pausado” salva sem gastar; ative depois em Campanhas.",
+      "reviewNoteTotal": "“Publicar” envia o anúncio para a revisão da Meta e ele é veiculado após a aprovação, gastando até o orçamento total. “Salvar pausado” salva sem gastar; ative depois em Campanhas.",
       "next": "Avançar",
       "createPaused": "Salvar pausado",
       "publish": "Publicar",
@@ -24561,6 +24705,9 @@
         "invalid_choice": "Escolha uma conta de anúncios vinculada.",
         "missing_scope": "Reconecte em Configuração inicial para permitir criar anúncios.",
         "over_budget_cap": "O orçamento diário passa do limite do seu espaço de trabalho.",
+        "over_total_cap": "O orçamento total passa do limite diário do seu espaço de trabalho multiplicado pelos dias de veiculação.",
+        "end_date_passed": "A data de término já passou ou falta menos de um dia. Comece um novo anúncio a partir deste e escolha outra data de término.",
+        "no_scheduled_time": "Nenhum dos dias escolhidos fica entre o início e o término.",
         "token_invalid": "A conexão com o Facebook expirou. Reconecte em Configuração inicial.",
         "manage_not_enabled": "A criação de anúncios ainda não está ativada.",
         "not_connected": "Primeiro conecte o Facebook em Configuração inicial.",
@@ -24672,6 +24819,7 @@
           "rate_limited": "A IA está ocupada. Tente daqui a pouco.",
           "invalid_key": "O provedor de IA recusou a chave.",
           "manage_not_enabled": "O gerenciamento de anúncios não está ativado.",
+          "member_limit": "Você usou seu próprio limite de IA deste mês. Um administrador do seu espaço de trabalho pode aumentá-lo.",
           "generic": "Não deu certo. Tente de novo."
         },
         "shape": "Formato da imagem",
@@ -24697,6 +24845,7 @@
       "bidCapPlain": "Limite de custo por resultado",
       "bidCapHelp": "A Meta tenta manter o custo médio por resultado igual ou abaixo disso. Deixe vazio para o menor custo.",
       "bidCapInvalid": "Informe um valor acima de zero e não maior que o orçamento diário.",
+      "bidCapInvalidTotal": "Informe um valor acima de zero e não maior que o orçamento total.",
       "newForm": "Adicionar formulário",
       "sectionDone": "Concluído",
       "totalSpend": "Cerca de {total} no total em {days, plural, one {# dia} other {# dias}}.",
@@ -24709,6 +24858,9 @@
       "missing": {
         "account": "Escolha uma conta de anúncios.",
         "budget": "Adicione um orçamento diário para continuar.",
+        "totalBudget": "Adicione um orçamento total para continuar.",
+        "days": "Escolha pelo menos um dia.",
+        "noScheduledTime": "Nenhum dos dias escolhidos fica entre o início e o término.",
         "country": "Adicione um país para continuar.",
         "dates": "Confira as datas.",
         "cap": "Confira o limite de custo em Mais opções.",
@@ -24785,6 +24937,9 @@
         "not_connected": "Sua conta da Meta não está conectada",
         "missing_scope": "Falta uma permissão da Meta, reconecte",
         "attempts_exhausted": "Tentamos várias vezes sem sucesso",
+        "end_date_passed": "A data de término já passou ou falta menos de um dia. Comece um novo anúncio a partir deste e escolha outra data de término.",
+        "no_scheduled_time": "Nenhum dos dias escolhidos fica entre o início e o término.",
+        "over_budget_cap": "O orçamento total passa do limite diário do seu espaço de trabalho multiplicado pelos dias de veiculação.",
         "video_error": "A Meta não conseguiu processar o vídeo",
         "video_not_ready": "O vídeo não ficou pronto a tempo",
         "instagram_not_linked": "Nenhuma conta do Instagram está vinculada à Página",
@@ -25951,6 +26106,7 @@
       "scopeUser": "Só são recebidos os agendamentos do membro que criou o token.",
       "templateHint": "Clientes que não escreveram nas últimas 24 horas recebem o modelo de confirmação escolhido acima.",
       "remove": "Remover",
+      "editFor": "Editar {name}",
       "removeFor": "Remover {name}",
       "removeConfirm": "Remover {name}?",
       "removeCalendly": "Novos agendamentos deixam de chegar aqui. O Calendly para de enviar sozinho após o próximo agendamento. Os agendamentos já salvos permanecem e seus lembretes continuam sendo enviados, mas alterações posteriores não chegam mais: cancele-os aqui.",
@@ -26447,7 +26603,9 @@
     "paymentReminderCard": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar pelo botão abaixo.",
     "codReminderBody": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser.",
     "codReminderBodyCancel": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser. Sem resposta, o pedido será cancelado.",
-    "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você."
+    "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você.",
+    "paymentItemsTotal": "Total: {amount}",
+    "paymentItemsMore": "+ {count} a mais"
   },
   "AiSettings": {
     "features": {
@@ -26511,6 +26669,7 @@
     "feature_off": "Este recurso de IA está desativado para o seu espaço de trabalho.",
     "no_permission": "Sua função não pode usar este recurso de IA.",
     "quota": "O Khaga usou o limite deste mês.",
+    "member_limit": "Você usou seu próprio limite de IA deste mês. Um administrador do seu espaço de trabalho pode aumentá-lo.",
     "timeout": "O Khaga demorou demais para pensar. Tente novamente.",
     "provider_error": "O Khaga não conseguiu uma resposta agora. Tente em um minuto.",
     "invalid_output": "A resposta do Khaga não pôde ser usada. Tente novamente.",
@@ -26668,6 +26827,7 @@
       "feature_off": "Os insights foram desativados para este espaço de trabalho.",
       "no_permission": "Você não tem mais acesso a este insight.",
       "quota": "O limite de uso de IA deste mês foi atingido, então este resumo foi escrito a partir dos números.",
+      "member_limit": "A pessoa que pediu este resumo já usou o próprio limite de IA deste mês, então ele foi escrito a partir dos números.",
       "timeout": "A IA demorou demais, então este resumo foi escrito a partir dos números.",
       "provider_error": "O provedor de IA retornou um erro, então este resumo foi escrito a partir dos números.",
       "invalid_output": "A resposta da IA não era utilizável, então este resumo foi escrito a partir dos números.",
@@ -29260,7 +29420,8 @@
         "unknown": "Não confirmada",
         "failed": "Falhou",
         "expired": "Expirada"
-      }
+      },
+      "waitedTooLong": "Não publicado: esperou tempo demais por causa dos limites do Instagram."
     },
     "insights": {
       "title": "Insights",
@@ -30068,8 +30229,10 @@
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
         "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar.",
         "daily_limit": "O número não tem mais mensagens hoje no próprio limite diário. Um administrador pode aumentá-lo na página Campanhas; caso contrário, a campanha continua sozinha no dia seguinte.",
+        "cost_cap": "Esta campanha atingiu um limite de custo, por isso ainda não pode continuar. A página da campanha mostra qual é o limite e o que fazer.",
         "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante.",
         "number_not_allowed": "Você não tem acesso a um número de WhatsApp usado por esta campanha. Escolha um número do qual você possa enviar ou peça acesso a um administrador.",
+        "instagram_not_allowed": "Você não tem acesso a uma conta do Instagram usada por esta campanha. Peça acesso a um administrador.",
         "sms_off": "As campanhas de SMS estão desativadas, então nada pode ser enviado agora."
       },
       "labels": "Etiquetas",
@@ -30221,7 +30384,8 @@
       "templatePreview": "Prévia",
       "cancelRemaining": "Cancelar o restante",
       "cancelRemainingTitle": "Cancelar o restante desta campanha?",
-      "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. As mensagens que estão sendo enviadas agora ainda podem chegar. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingHeld": "As mensagens que a Meta está retendo ainda podem chegar.",
       "toastCancelled": "Campanha cancelada",
       "heldForReview": "{count, plural, one {# mensagem tem resultado desconhecido e fica para revisão} other {# mensagens têm resultado desconhecido e ficam para revisão}}",
       "createSegment": "Adicionar segmento",
@@ -32430,6 +32594,9 @@
       "visitShop": "Visitar a loja",
       "featured": "Em destaque",
       "gridHeading": "No Instagram",
+      "galleryHeading": "Galeria",
+      "galleryPicture": "Imagem {n}",
+      "galleryVideo": "Vídeo {n}",
       "postAlt": "Post do Instagram {n}",
       "formHeading": "Formulário",
       "formOpen": "Abrir o formulário"
@@ -33040,7 +33207,21 @@
     "byDay": "Por dia",
     "chartTokens": "Tokens de IA",
     "chartKnowledge": "Indexação do conhecimento",
-    "byModel": "Por modelo"
+    "byModel": "Por modelo",
+    "members": {
+      "title": "Por membro da equipe",
+      "hint": "Conta o que um membro pede à IA, como rascunhos, resumos e traduções. O trabalho automático, como respostas a clientes, não conta para o limite de um membro. Uma resposta que poderia passar do limite não é iniciada.",
+      "everyone": "Limite para cada membro",
+      "everyoneHint": "Vale para membros sem limite próprio",
+      "unlimited": "{used} tokens de IA · sem limite",
+      "used": "{used} de {limit} tokens de IA",
+      "reached": "Limite atingido",
+      "none": "Sem limite",
+      "value": "{limit} tokens de IA",
+      "useEveryone": "Usar o limite para cada membro",
+      "meter": "{name}: limite de IA usado",
+      "loadFailed": "Não foi possível carregar o uso por membro da equipe."
+    }
   },
   "KhagaSupport": {
     "mood": {
@@ -33790,6 +33971,14 @@
         "title": "Preço máximo indisponível neste país",
         "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
       },
+      "campaign_held_template": {
+        "title": "Descartada pela Meta: reações ruins ao modelo",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações ruins ao modelo. Melhore o modelo ou use outro antes de tentar de novo."
+      },
+      "campaign_held_business": {
+        "title": "Descartada pela Meta: reações à sua empresa",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações às mensagens da sua empresa. Ela não é enviada de novo nesta campanha. Veja no WhatsApp Manager."
+      },
       "campaign_price_not_delivered": {
         "title": "Não entregue por preço ou qualidade",
         "advice": "A Meta não entregou esta mensagem por causa do preço ou da qualidade do modelo. Um preço máximo maior ou um modelo melhor pode ajudar na próxima vez."
@@ -34244,6 +34433,7 @@
         "unsupported": "Este formato de gravação não pode ser transcrito.",
         "missing": "A gravação não está mais disponível.",
         "quota": "O limite de IA deste mês foi atingido.",
+        "memberLimit": "A pessoa que pediu isto já usou o próprio limite de IA deste mês. Um administrador pode aumentá-lo.",
         "other": "Não foi possível fazer a transcrição."
       }
     },
@@ -34741,6 +34931,7 @@
     "tagged": "Adiciona a tag {tag}",
     "archived": "Arquivado",
     "numberGone": "Número removido: o link não abre",
+    "opensAddress": "Abre {address}",
     "copyLinkOf": "Copiar o link {name}",
     "moreFor": "Mais ações para {name}",
     "details": "Ver cliques",
@@ -34755,6 +34946,10 @@
     "namePlaceholder": "Cartaz da vitrine",
     "number": "Número",
     "chooseNumber": "Escolha um número",
+    "opens": "Abre",
+    "opensWhatsApp": "Chat do WhatsApp",
+    "webAddress": "Endereço da web",
+    "webAddressHint": "Você pode mudar este endereço depois. O código QR impresso continua o mesmo.",
     "prefill": "Mensagem pré-preenchida (opcional)",
     "prefillPlaceholder": "Olá, gostaria de saber mais.",
     "prefillHint": "Adicionamos um código curto como (ref ABC2345) no final. Ele mostra qual link o cliente usou.",
@@ -34782,6 +34977,7 @@
       "total_limit": "Você chegou a 1.000 links, incluindo os arquivados. Restaure e edite um link arquivado.",
       "number_not_found": "Este número não pode ser usado em um link. Escolha outro.",
       "tag_not_found": "Esta tag não existe mais. Escolha outra.",
+      "web_address": "Digite um endereço público completo que comece com https://. Não pode ser outro link rastreado.",
       "invalid": "Confira o nome e a mensagem. A mensagem não pode conter um código (ref ...).",
       "member_not_found": "Esta pessoa não pode receber chats. Escolha outra.",
       "team_not_found": "Esta equipe não existe mais. Escolha outra."
@@ -34798,6 +34994,7 @@
       "archived": "Arquivado",
       "assignedTo": "Atribuído a",
       "assignment": "Atribuição",
+      "webAddress": "Endereço da web",
       "assigneeGone": "Não existe mais",
       "mode": {
         "if_unassigned": "Quando ninguém tem o chat",
@@ -35586,7 +35783,22 @@
       "tabResponses": "Respostas",
       "screens": "Etapas",
       "notFound": "Formulário web não encontrado",
-      "notFoundDesc": "Ele pode ter sido excluído ou pertencer a outro espaço de trabalho."
+      "notFoundDesc": "Ele pode ter sido excluído ou pertencer a outro espaço de trabalho.",
+      "after": "Depois de enviar",
+      "afterOptions": {
+        "message": "Mostrar a mensagem",
+        "url": "Abrir um endereço web",
+        "file": "Oferecer um arquivo"
+      },
+      "afterUrl": "Endereço web",
+      "afterUrlHint": "As pessoas veem a mensagem e depois vão para este endereço. As respostas não são repassadas.",
+      "afterUrlInvalid": "Digite um endereço completo que comece com https://, sem nome de usuário nem senha.",
+      "afterFileHint": "As pessoas podem baixar o arquivo depois de enviar o formulário. O link funciona por 24 horas.",
+      "afterChooseFile": "Escolher um arquivo",
+      "afterChangeFile": "Trocar arquivo",
+      "afterFileMissing": "Escolha um arquivo.",
+      "afterFileGone": "Este arquivo não está mais na biblioteca de mídia. As pessoas veem só a mensagem.",
+      "afterFileRefused": "Este arquivo não está mais na biblioteca de mídia. Escolha outro."
     },
     "settings": {
       "name": "Nome",
@@ -35666,6 +35878,11 @@
       "savedNote": "Suas respostas são salvas durante o preenchimento.",
       "optional": "(opcional)",
       "choose": "Escolha uma opção",
+      "continue": "Continuar",
+      "goingTo": "Levando você para {site}",
+      "download": "Baixar",
+      "fileExpired": "Este link de download expirou. Envie o formulário de novo para receber outro.",
+      "fileGone": "Este arquivo não está mais disponível.",
       "errors": {
         "required": "Campo obrigatório.",
         "too_short": "Muito curto.",

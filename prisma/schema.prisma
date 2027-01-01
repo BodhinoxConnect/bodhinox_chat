@@ -567,6 +567,21 @@ model broadcasts {
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
 
+/// Backlog 312 (20270423110000): when a campaign was paused, went on or was cancelled. Only the triggers of 20270423110200 write it.
+/// (account_id, broadcast_id) references broadcasts and goes with it.
+model broadcast_state_events {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  broadcast_id String @db.Uuid
+  /// The campaign's new status: paused, cancelled, or what a paused one became.
+  state String
+  /// broadcasts.pause_reason at that moment; empty when a person paused it.
+  reason String?
+  user_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(dbgenerated("clock_timestamp()"))
+  @@index([account_id, broadcast_id, created_at], map: "broadcast_state_events_campaign_idx")
+}
+
 /// 20270128120000: the earliest start of the next bulk send per sending number (lib/whatsapp/send-pacing).
 /// Worker-only writes (forced RLS).
 model whatsapp_send_pacing {
@@ -677,6 +692,8 @@ model broadcast_recipients {
   send_after DateTime? @db.Timestamptz(6)
   /// 20270411054100: the number this person is sent to from (lib/broadcasts/several-numbers; no foreign key); NULL = the campaign's.
   whatsapp_config_id String? @db.Uuid
+  /// 20270423100000: since when Meta holds this person's message to check the reactions (lib/broadcasts/held-messages); NULL = not held.
+  held_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1228,6 +1245,8 @@ model ai_usage_log {
   output_price BigInt?
   source_key String?
   log_seq Int? @db.SmallInt
+  // 20270426100000 (backlog 367): the member who asked; null for automatic work. Audit identity, no foreign key.
+  requested_by String? @db.Uuid
   @@unique([account_id, id])
   // 20261111101000_ai_usage_log_created_index (built CONCURRENTLY by the SQL).
   @@index([created_at], map: "ai_usage_log_created_idx")
@@ -1879,6 +1898,8 @@ model payment_links {
   provider_key_id String?
   /// 20270410125000: when a payment attempt was confirmed as failed; set once per link by the worker.
   last_failed_at DateTime? @db.Timestamptz(6)
+  /// 20270425200000: the item lines the amount is the sum of (src/lib/payments/link-items.ts); NULL = no lines.
+  items Json? @db.JsonB
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "payment_links_account_created_idx")
 }
@@ -3787,6 +3808,11 @@ model instagram_accounts {
   auto_hide_hourly_limit Int @default(200)
   /// 20270417100000 (v3.3-a): the fewest public reply wordings a comment automation must have, 1 to 5 (worker writes; app role reads)
   public_reply_min_wordings Int @default(1) @db.SmallInt
+  /// 20270425140000: a limit or refusal of Instagram, and the next free place of automated sends (worker writes; app role reads all but send_next_at)
+  sends_paused_until DateTime? @db.Timestamptz(6)
+  sends_paused_reason String?
+  public_reply_refused_at DateTime? @db.Timestamptz(6)
+  send_next_at DateTime? @db.Timestamptz(6)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -4062,6 +4088,18 @@ model ai_workspace_settings {
   /// 20270421200200_auto_translate_settings (v3.4-c): translate every incoming message, and at most how many a day (1 to 10,000).
   auto_translate_enabled Boolean @default(false)
   auto_translate_daily_limit Int @default(500)
+  /// 20270426100040 (backlog 367): the monthly AI token limit of every member without an own one; null = none.
+  member_monthly_tokens BigInt?
+}
+
+/// 20270426100020 (backlog 367, MEMBER_AI_LIMITS_ENABLED): a member's own monthly AI token limit; goes with the membership.
+model ai_member_limits {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  monthly_tokens BigInt
+  updated_by String? @db.Uuid
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, user_id])
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -4272,7 +4310,9 @@ model usage_events {
   state String @default("reserved")
   reserved_at DateTime @db.Timestamptz(6) @default(now())
   settled_at DateTime? @db.Timestamptz(6)
-  // usage_events_reserved_idx and usage_events_housekeeping_idx are partial and owned by the SQL.
+  /// 20270426100010 (backlog 367): the member who asked; null for automatic work. Audit identity, no foreign key.
+  requested_by String? @db.Uuid
+  // usage_events_reserved_idx, usage_events_member_idx and usage_events_housekeeping_idx are partial and owned by the SQL.
   @@unique([account_id, metric, source_key])
 }
 
@@ -4974,7 +5014,8 @@ model meta_ad_drafts {
   /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website'
   kind String
   name String
-  daily_budget_minor BigInt
+  /// Empty with a total budget (lifetime_budget_minor).
+  daily_budget_minor BigInt?
   currency String?
   start_time DateTime @db.Timestamptz(6)
   end_time DateTime? @db.Timestamptz(6)
@@ -4993,7 +5034,7 @@ model meta_ad_drafts {
   whatsapp_number String?
   welcome_message String?
   publish Boolean @default(false)
-  /// 'queued' | 'created' | 'failed' | 'unknown' | 'discarded'
+  /// 'queued' | 'queued_total' (being made with a total budget) | 'created' | 'failed' | 'unknown' | 'discarded'
   status String @default("queued")
   /// 'campaign' | 'adset' | 'creative' | 'ad' | 'done'
   step String @default("campaign")
@@ -5024,6 +5065,10 @@ model meta_ad_drafts {
   bid_cap_minor BigInt?
   /// The Meta ad this draft replaces (paused once this one exists)
   replaces_ad_id String?
+  /// Total budget instead of the daily one, minor units (20270425120000)
+  lifetime_budget_minor BigInt?
+  /// { days (0 = Sunday), fromHour, toHour } in the ad account's time zone; empty = all the time
+  run_times Json?
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_drafts_recent")
 }
@@ -5925,6 +5970,11 @@ model shop_link_page {
   links Json @default("[]")
   featured_product_ids Json @default("[]")
   published Boolean @default(false)
+  image String?
+  seo_title String?
+  seo_description String?
+  /// Backlog 302: [{ id: media_objects.id, alt }] in the order shown.
+  gallery Json @default("[]")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -6683,6 +6733,8 @@ model chat_links {
   code String @unique
   name String
   whatsapp_config_id String? @db.Uuid
+  /// Backlog 299: the web address a web link opens; null on a WhatsApp link.
+  web_url String?
   prefill String @default("")
   tag_id String? @db.Uuid
   archived_at DateTime? @db.Timestamptz(6)
@@ -7130,6 +7182,11 @@ model web_forms {
   email_tool_email_field String?
   /// v2.4-g: the 'opt_in' field that must be true before anything is sent.
   email_tool_consent_field String?
+  /// Backlog 189 (20270425160000): what the visitor gets after sending: message | url | file.
+  after_submit String @default("message")
+  after_submit_url String?
+  /// A file of the media library (composite key to media_objects, SET NULL).
+  after_submit_media_id String? @db.Uuid
   /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
   alert_on Boolean @default(true)
   alert_rating_field String?

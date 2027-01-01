@@ -106,6 +106,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI summary note on resolve 
     await handleResolveSummaryJob(A, { conversationId: id, cycle: 0 });
     expect(await notes(id)).toHaveLength(1);
     expect(h.runAiTask).toHaveBeenCalledTimes(1);
+    // The workspace's setting asked, so it never counts toward the resolving member's AI limit (backlog 367).
+    expect(h.runAiTask.mock.calls[0][0]).toMatchObject({ memberId: null });
     expect((await q('SELECT count(*)::int AS n FROM notifications WHERE conversation_id=$1', [id])).rows[0].n).toBe(0);
     // Row-level security: another workspace does not see it, even by id.
     expect(await withTenant({ accountId: B, userId: ownerB, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT id FROM conversation_notes WHERE id=${note.id}::uuid`, getPrisma())).toEqual([]);

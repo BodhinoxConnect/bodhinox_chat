@@ -4,15 +4,20 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const meta = vi.hoisted(() => ({ send: vi.fn() }));
+const meta = vi.hoisted(() => ({ send: vi.fn(), finished: [] as string[] }));
+vi.mock('@/lib/notifications/emit', async (original) => ({
+  ...(await original<typeof import('@/lib/notifications/emit')>()), notifyCampaignFinished: async (row: { status: string }) => { meta.finished.push(row.status); },
+}));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: meta.send,
 }));
 
 import { createAdminClient } from '@/lib/data/admin';
+import { pauseBroadcast, unpauseBroadcast } from '@/lib/broadcasts/pause';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign';
+import { enqueueJob, finishJob, type Job } from '@/lib/jobs/queue';
+import { campaignWaitsForQuietHours, retryStillWaits, WORK_DONE } from '@/lib/send-guard/campaign';
 import { broadcastGuardKey, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -46,6 +51,7 @@ const pass = (broadcastId: string, payload: Record<string, unknown> = {}) => han
   payload: { broadcastId, ...payload }, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
 const people = (id: string) => q('SELECT r.status, r.error_message FROM broadcast_recipients r JOIN contacts c ON c.id=r.contact_id WHERE r.broadcast_id=$1 ORDER BY c.phone', [id]);
 const intents = async (id: string) => (await q('SELECT status FROM outbound_intents WHERE idempotency_key LIKE $1', [`${accountId}:broadcast:${id}:%`])).map((r) => r.status);
+const status = async (id: string) => (await q('SELECT status FROM broadcasts WHERE id=$1', [id]))[0].status;
 const ledger = async (contacts: string[]) => (await q('SELECT 1 FROM send_guard_ledger WHERE contact_id=ANY($1::uuid[])', [contacts])).length;
 /** Jobs queued by a pass (not the campaign's first one). */
 const queued = (id: string) => q("SELECT payload, run_at FROM jobs WHERE dedupe_key LIKE $1 AND dedupe_key NOT LIKE '%:initial' ORDER BY run_at", [`broadcast:${id}:%`]);
@@ -192,12 +198,13 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     at(NIGHT);
     // In Dubai it is still evening: tried at once, and refused.
     meta.send.mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
-    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    await pass(c.id, { scope: 'failed', retryId: randomUUID(), [WORK_DONE]: randomUUID() });
     expect(meta.send).toHaveBeenCalledOnce();
     const held = (await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=ANY($2::uuid[])', [c.id, c.contacts.slice(1)])).map((r) => r.id).sort();
     const [wakeUp, ...others] = await queued(c.id);
     expect(others).toEqual([]);
     expect([...wakeUp.payload.recipientIds].sort()).toEqual(held);
+    expect(wakeUp.payload).not.toHaveProperty(WORK_DONE);
     at(OPEN);
     await pass(c.id, wakeUp.payload);
     expect(meta.send).toHaveBeenCalledTimes(3);
@@ -207,6 +214,186 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     at(new Date(OPEN.getTime() + 4 * 3_600_000));
     await pass(c.id, { scope: 'failed', retryId: randomUUID() });
     expect((await people(c.id)).map((r) => r.status)).toEqual(['sent', 'sent', 'sent']);
+  });
+
+  it('"Retry failed" during quiet hours completes the campaign once, after its wake-ups', async () => {
+    const c = await campaign('promo', [dubai(), india()]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+    await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [c.id]);
+    meta.finished.length = 0;
+    at(NIGHT);
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    // A pass of pending people that finds nobody does not end it either.
+    await pass(c.id);
+    expect([await status(c.id), meta.finished]).toEqual(['sending', []]);
+    at(OPEN);
+    const [wakeUp] = await q("UPDATE jobs SET status='done' WHERE dedupe_key LIKE $1 AND status='pending' RETURNING payload", [`broadcast:${c.id}:guard:%`]);
+    await pass(c.id, wakeUp.payload);
+    expect([await status(c.id), meta.finished, meta.send.mock.calls.length]).toEqual(['sent', ['sent'], 2]);
+  });
+
+  it('another pass does not end the campaign while the wake-up of a "Retry failed" runs, only once that one can run no more', async () => {
+    const c = await campaign('promo', [india()]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+    await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [c.id]);
+    meta.finished.length = 0;
+    at(NIGHT);
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    const [wakeUp] = await q("UPDATE jobs SET status='running', attempts=1, lease_until=now() + interval '90 seconds' WHERE dedupe_key LIKE $1 RETURNING *", [`broadcast:${c.id}:guard:%`]);
+    await pass(c.id);
+    // Its worker died, but it has attempts left.
+    await q("UPDATE jobs SET lease_until=now() - interval '1 second' WHERE id=$1", [wakeUp.id]);
+    await pass(c.id);
+    expect([await status(c.id), meta.finished]).toEqual(['sending', []]);
+    // It never holds up itself.
+    at(OPEN);
+    await handleJob(wakeUp);
+    expect([await status(c.id), meta.finished, meta.send.mock.calls.length]).toEqual(['sent', ['sent'], 1]);
+    // Dead on its last attempt: it is not waited for.
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [c.id]);
+    await q('UPDATE jobs SET attempts=max_attempts WHERE id=$1', [wakeUp.id]);
+    await pass(c.id);
+    expect([await status(c.id), meta.finished]).toEqual(['sent', ['sent', 'sent']]);
+  });
+
+  describe('two passes of "Retry failed" that end together', () => {
+    const start = async (template = 'notice') => {
+      const c = await campaign(template, [india()]);
+      await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [c.id]);
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+      await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [c.id]);
+      for (let i = 0; i < 2; i++) await enqueueJob('broadcast.dispatch', { broadcastId: c.id, scope: 'failed', retryId: randomUUID() }, { tenantId: accountId });
+      meta.finished.length = 0;
+      meta.send.mockClear();
+      return c.id;
+    };
+    /** As the worker claims them, each under its own lease. */
+    const claim = (id: string): Promise<Job[]> => q(`UPDATE jobs SET status='running', attempts=attempts+1, lease_token=gen_random_uuid(), lease_until=now() + interval '90 seconds'
+      WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING *`, [id]);
+    const result = async (id: string) => [await status(id), meta.finished, meta.send.mock.calls.length];
+
+    it('end the campaign once: the second one does all its work before the first one\'s job is closed', async () => {
+      const active = await start();
+      for (const job of await claim(active)) await handleJob(job);
+      expect(await result(active)).toEqual(['sent', ['sent'], 1]);
+
+      // The same for the pass a held one queued.
+      const held = await start('promo');
+      await q("DELETE FROM jobs WHERE id=(SELECT id FROM jobs WHERE payload->>'broadcastId'=$1 LIMIT 1)", [held]);
+      for (const time of [NIGHT, OPEN]) {
+        at(time);
+        for (const job of await claim(held)) await handleJob(job);
+      }
+      expect(await result(held)).toEqual(['sent', ['sent'], 1]);
+    });
+
+    it('end the campaign once while the workspace is suspended', async () => {
+      await q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason) VALUES($1,'admin_suspended',now(),'test')", [accountId]);
+      try {
+        for (let round = 0; round < 4; round++) {
+          const held = await start();
+          await Promise.all((await claim(held)).map((job) => handleJob(job)));
+          expect(await result(held)).toEqual(['failed', ['failed'], 0]);
+        }
+      } finally { await q('DELETE FROM account_lifecycle WHERE account_id=$1', [accountId]); }
+    });
+
+    it('one that fails after its work, or whose worker died then, runs again: it is waited for like any other', async () => {
+      for (const again of [(job: Job) => finishJob(job, new Error('x')), (job: Job) => q("UPDATE jobs SET lease_until=now() - interval '1 second' WHERE id=$1", [job.id])]) {
+        const id = await start();
+        const [first, second] = await claim(id);
+        expect(await retryStillWaits(accountId, id, first)).toBe(true);
+        await again(first);
+        await handleJob(second);
+        await finishJob(second);
+        expect(await result(id)).toEqual(['sending', [], 1]);
+        await q("UPDATE jobs SET status='pending' WHERE id=$1", [first.id]);
+        const [rerun] = await claim(id);
+        expect(await retryStillWaits(accountId, id, second)).toBe(true);
+        await handleJob(rerun);
+        expect(await result(id)).toEqual(['sent', ['sent'], 1]);
+      }
+    });
+  });
+
+  it('a "Retry failed" held overnight and paused goes on after Resume: once per person, and the campaign completes once', async () => {
+    const scope = { accountId, userId, role: 'owner' as const };
+    const start = async () => {
+      const c = await campaign('promo', [india(), india()]);
+      await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+      await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [c.id]);
+      meta.finished.length = 0;
+      meta.send.mockClear();
+      at(NIGHT);
+      await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+      return c.id;
+    };
+    /** Runs the campaign's waiting jobs as the worker does. */
+    const work = async (id: string) => {
+      const jobs = await q("UPDATE jobs SET status='running', attempts=attempts+1, lease_token=gen_random_uuid(), lease_until=now() + interval '90 seconds' WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING *", [id]);
+      for (const job of jobs) {
+        await handleJob(job);
+        await finishJob(job);
+      }
+      return jobs.length;
+    };
+    const resume = async (id: string) => { expect(await unpauseBroadcast(scope, id)).toBe(true); await pass(id); };
+    const sentTo = () => meta.send.mock.calls.map(([args]) => args.to).sort();
+
+    const slept = await start();
+    expect(await pauseBroadcast(scope, slept)).toBe(true);
+    at(OPEN);
+    expect(await work(slept)).toBe(1);
+    expect([await status(slept), sentTo()]).toEqual(['paused', []]);
+    await resume(slept);
+    expect([await status(slept), meta.finished]).toEqual(['sending', []]);
+    expect(await work(slept)).toBe(1);
+    expect([await status(slept), meta.finished, new Set(sentTo()).size, sentTo().length]).toEqual(['sent', ['sent'], 2, 2]);
+    expect(await work(slept)).toBe(0);
+
+    // Paused in the middle of the wake-up: only who was not sent to yet is tried after Resume.
+    // One at a time, or both are already under way when the pause comes.
+    vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
+    const midway = await start();
+    at(OPEN);
+    meta.send.mockImplementationOnce(async () => { await pauseBroadcast(scope, midway); return { messageId: `wamid.${randomUUID()}` }; });
+    await work(midway);
+    await resume(midway);
+    await work(midway);
+    expect([await status(midway), meta.finished.length, new Set(sentTo()).size, sentTo().length]).toEqual(['sent', 1, 2, 2]);
+    expect((await people(midway)).map((r) => r.status)).toEqual(['sent', 'sent']);
+
+    // Its wake-up had run before the pause: nothing is done again.
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [slept]);
+    await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [slept]);
+    await pauseBroadcast(scope, slept);
+    await unpauseBroadcast(scope, slept);
+    expect(await work(slept)).toBe(0);
+  });
+
+  it('"Retry failed" over 1,000 people, all held, still goes on with the pending people in the morning', async () => {
+    const c = await campaign('promo', [india(), india()]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1 AND contact_id=$2", [c.id, c.contacts[0]]);
+    // One person 1,001 times: enough to be over the cap of a pass.
+    await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,created_at)
+      SELECT $1,$2,$3,'failed',now() - interval '1 hour' FROM generate_series(1,1000)`, [accountId, c.id, c.contacts[0]]);
+    at(NIGHT);
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    expect(meta.send).not.toHaveBeenCalled();
+    const [wakeUp, ...others] = await q("SELECT payload FROM jobs WHERE status='pending' AND payload->>'broadcastId'=$1", [c.id]);
+    expect(others).toEqual([]);
+    // Only one of them now, to keep the test short.
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    at(OPEN);
+    await pass(c.id, { ...wakeUp.payload, recipientIds: wakeUp.payload.recipientIds.slice(0, 1) });
+    const [pending] = await q("UPDATE jobs SET status='done' WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING payload", [c.id]);
+    expect(pending.payload.scope).toBe('pending');
+    await pass(c.id, pending.payload);
+    expect([await status(c.id), meta.send.mock.calls.length]).toEqual(['sent', 2]);
   });
 
   it('knows when a pass would only hold people', async () => {

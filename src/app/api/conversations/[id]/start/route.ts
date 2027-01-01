@@ -2,7 +2,7 @@
 //   GET 200 MemberStartList (src/lib/flows/member-start.ts): what can start here, with a reason code for each one that cannot now.
 //   POST { kind: 'flow' | 'rule' | 'sequence', id, request_id }: 202 { queued: true, request_id } once the job is stored.
 //     request_id is a UUID the browser makes for one press of the button; sent again, it answers 202 and starts nothing new.
-//   400 invalid_request; 403 viewer, or a failed Origin/CSRF check; 404 not_found (a chat of another workspace or hidden from
+//   400 invalid_request; 403 viewer, a failed Origin/CSRF check, or a sequence that would write in a chat on a channel the member may not use; 404 not_found (a chat of another workspace or hidden from
 //   the member; or INBOX_START_AUTOMATION_ENABLED is off), target_not_found; 409 a refusal code, with kind and id; 429.
 // Agents and above, 30 a minute for each member. The session is read with the request, so a custom role counts with its
 // level for chats (route-areas.ts), and needs Use in automation too: this names and starts what is made there.

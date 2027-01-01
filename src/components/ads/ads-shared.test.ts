@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cpm, ctr, customRange, formatPercent, presetRange, ratio, resultKindOf, startsNewAd } from './ads-shared';
+import { cpm, ctr, customRange, formatPercent, presetRange, ratio, resultKindOf, runTimesText, startsNewAd } from './ads-shared';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
+
+it("writes an ad's days and hours, 0 as Sunday and 24 as midnight", () => {
+  expect(runTimesText('en-GB', { days: [0, 1, 5], fromHour: 9, toHour: 24 })).toBe('Mon, Fri, Sun · 9:00 – 0:00');
+});
 
 it('starts a new ad from any ad but an edit or A/B variant that was not made, or a removed one', () => {
   const plain = { variantOf: null, replacesAdId: null };

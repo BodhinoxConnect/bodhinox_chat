@@ -119,6 +119,8 @@ export async function deliverExactAnswer(args: {
   eligible: () => Promise<unknown | null>
   /** The sender's last ownership check refused. */
   onStale: () => void
+  /** A reply slot was taken: the caller gives it back when the answer waits for a limit instead (backlog 262). */
+  onSlotClaimed: () => void
   /** The provider accepted the message (a later failure still means the customer got it). */
   onSent: (text: string) => void
 }): Promise<ExactDelivery> {
@@ -164,6 +166,7 @@ export async function deliverExactAnswer(args: {
     return skipped('claim_failed', true)
   }
   if (claimed !== true) return skipped('slot_lost', true)
+  args.onSlotClaimed()
   if (!await args.eligible()) return skipped('stale', false, true)
   const beforeSend = async () => {
     if (!await args.eligible()) {

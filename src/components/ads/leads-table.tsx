@@ -30,6 +30,7 @@ import { AdsList, AdsRow, PersonAvatar } from './ads-ui';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ChatLeadsList, type LeadsAd } from './chat-leads-list';
+import { StageChip, useLeadDeals } from './lead-deal';
 import { useCan } from '@/hooks/use-can';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
@@ -47,10 +48,12 @@ export interface LeadsTableProps {
   onClearAd?: () => void;
   /** Answers to forms, or people who came from a chat ad. */
   source?: 'forms' | 'chats';
+  /** AD_LEAD_DEALS_ENABLED (status.leadDeals): stages, the filter by stage, deals from leads and the export of people from chats. */
+  leadDeals?: boolean;
 }
 
-type Filters = { formId: string; adId: string; from: string; to: string };
-const EMPTY: Filters = { formId: '', adId: '', from: '', to: '' };
+type Filters = { formId: string; adId: string; from: string; to: string; stage: string };
+const EMPTY: Filters = { formId: '', adId: '', from: '', to: '', stage: '' };
 
 /** Hands out request tokens; only the latest token may still update state. */
 export function createRequestSequencer() {
@@ -84,9 +87,9 @@ export function sheetText(lead: LeadDto, t: (key: string) => string): string | n
 }
 
 /** Saves the matching leads as a CSV file; returns the error to show, or null. */
-export async function downloadLeadsCsv(search: string, fallback: string): Promise<string | null> {
+export async function downloadLeadsCsv(search: string, fallback: string, path = '/api/meta-ads/leads/export'): Promise<string | null> {
   try {
-    const res = await authFetch(`/api/meta-ads/leads/export${search}`);
+    const res = await authFetch(`${path}${search}`);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       return body.message || body.error || fallback;
@@ -166,9 +169,10 @@ export function LeadsSwitch({ value, onChange }: { value: LeadsView; onChange: (
   );
 }
 
-export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, source = 'forms' }: LeadsTableProps) {
+export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, source = 'forms', leadDeals = false }: LeadsTableProps) {
   const t = useTranslations('Ads');
   const tFilters = useTranslations('Commerce.filters');
+  const tForm = useTranslations('Pipelines.form');
   const { formatWith } = useWorkspaceTime();
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
   const router = useRouter();
@@ -189,6 +193,9 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // One person can have sent several forms: each of their rows gets the deal.
+  const deals = useLeadDeals(leadDeals && source === 'forms', (contactId, deal) =>
+    setLeads((prev) => prev.map((l) => (l.contactId === contactId ? { ...l, deal } : l))));
 
   useEffect(() => {
     authFetch('/api/meta-ads/leads/forms')
@@ -232,6 +239,11 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
     const error = await downloadLeadsCsv(query(filters), t('loadFailed'));
     if (error) toast.error(error);
     setBusy(null);
+  }
+
+  async function exportChats(search: string) {
+    const error = await downloadLeadsCsv(search, t('loadFailed'), '/api/meta-ads/referrals/people/export');
+    if (error) toast.error(error);
   }
 
   async function remove(lead: LeadDto) {
@@ -287,12 +299,14 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
     filters.adId && { key: 'ad', label: ads[filters.adId] ?? filters.adId, clear: () => set('adId')('') },
     filters.from && { key: 'from', label: `${t('leads.from')} ${filters.from}`, clear: () => set('from')('') },
     filters.to && { key: 'to', label: `${t('leads.to')} ${filters.to}`, clear: () => set('to')('') },
+    filters.stage && { key: 'stage', label: deals.filterText(filters.stage), clear: () => set('stage')('') },
   ].filter((c): c is FilterChip => !!c);
   const clearFilters = () => setFilters(EMPTY);
   // A segment knows the form, not the ad or the dates: with those set, a campaign would reach more people than the list shows.
   const narrowed = !!(filters.adId || filters.from || filters.to);
-  const noCampaign = busy !== null || narrowed || failed || leads.length === 0;
+  const noCampaign = busy !== null || narrowed || !!filters.stage || failed || leads.length === 0;
   const open = leads.find((l) => l.id === openId) ?? null;
+  const dealActions = open ? deals.actions({ ...open, name: describeLead(open, t).name }) : [];
   // The same fields sit in the row (sm and wider) and in the phone's Filters panel.
   const formField = (
     <OptionSelect aria-label={t('leads.form')} value={filters.formId} onValueChange={set('formId')}
@@ -308,15 +322,21 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
     <DatePicker label={t(`leads.${key}`)} value={filters[key]} onChange={set(key)} variant="field" />
   );
 
+  // Which of the two notes say why no campaign can be sent.
+  const campaignNotes = [narrowed && 'leads-campaign-note', filters.stage && 'leads-stage-note'].filter(Boolean).join(' ');
+
   return (
     <div data-support-area="ads.leads" className="space-y-3">
-      {source === 'chats' ? <ChatLeadsList canSegment={canSegment} ad={initialAd} onClearAd={onClearAd} /> : (
+      {source === 'chats' ? (
+        <ChatLeadsList canSegment={canSegment} ad={initialAd} onClearAd={onClearAd} leadDeals={leadDeals} onExport={leadDeals && canExport ? exportChats : undefined} />
+      ) : (
       <>
         <div className="flex flex-wrap items-center gap-2">
           <div className="sm:hidden">
             <FiltersPanel count={chips.length} onClear={clearFilters}>
               <FilterField label={t('leads.form')}>{formField}</FilterField>
               <FilterField label={t('leads.ad')}>{adField}</FilterField>
+              {deals.shown && <FilterField label={tForm('stage')}>{deals.filter(filters.stage, set('stage'))}</FilterField>}
               <div className="grid gap-2 min-[360px]:grid-cols-2">
                 <FilterField label={t('leads.from')}>{dateField('from')}</FilterField>
                 <FilterField label={t('leads.to')}>{dateField('to')}</FilterField>
@@ -326,6 +346,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
           <div data-testid="leads-filters" className="hidden sm:contents">
             <div className="w-40">{formField}</div>
             <div className="w-40">{adField}</div>
+            {deals.shown && <div className="w-40">{deals.filter(filters.stage, set('stage'))}</div>}
             <div className="flex flex-wrap items-center gap-2">
               {(['from', 'to'] as const).map((key) => (
                 <div key={key} className="flex items-center gap-1.5">
@@ -348,7 +369,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
           <div className="ms-auto hidden flex-wrap gap-2 sm:flex">
             {canSegment && (
               <Button type="button" variant="outline" disabled={noCampaign} onClick={broadcastToLeads}
-                aria-describedby={narrowed ? 'leads-campaign-note' : undefined}>
+                aria-describedby={campaignNotes || undefined}>
                 {busy === 'broadcast' ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
                 {t('chatLeads.message')}
               </Button>
@@ -364,6 +385,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
 
         {chips.length > 0 && <div className="sm:hidden"><FilterChips chips={chips} onClearAll={clearFilters} /></div>}
         {canSegment && narrowed && <p id="leads-campaign-note" className="text-xs text-muted-foreground">{t('leads.campaignNarrowed')}</p>}
+        {canSegment && filters.stage && <p id="leads-stage-note" className="text-xs text-muted-foreground">{t('leads.pipeline.campaignStage')}</p>}
 
         {failed ? (
           <InlineError message={t('loadFailed')} onRetry={() => void load(filters, null)} />
@@ -384,6 +406,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                     data-testid="lead-row"
                     leading={<PersonAvatar name={named ? name : null} icon={LEAD_ICONS[lead.status]} />}
                     name={name}
+                    badge={lead.deal && <StageChip deal={lead.deal} />}
                     detail={lead.status !== 'fetched' ? t(`leads.statusHelp.${lead.status}`) : <span className="max-sm:line-clamp-1 max-sm:break-all">{rest}</span>}
                     note={(lead.followup || lead.sheet) && (
                       <span className="text-muted-foreground">
@@ -399,10 +422,10 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                     }
                     onOpen={() => setOpenId(lead.id)}
                     action={busy === lead.id ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden /> : undefined}
-                    actions={canManage ? [{
+                    actions={[...deals.actions({ ...lead, name }), ...(canManage ? [{
                       label: t('leads.deleteLead'), icon: <Trash2 className="size-4" />, destructive: true,
                       disabled: busy !== null, onSelect: () => void remove(lead),
-                    }] : undefined}
+                    }] : [])]}
                     actionsLabel={t('actionsFor', { name })}
                   />
                 );
@@ -439,6 +462,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                   ['ad', t('leads.ad'), open.adName || open.adId || '-'],
                   ['contact', t('leads.contact'), open.contactName || t('leads.noContact')],
                   ['received', t('leads.receivedAt'), receivedWhen(open.receivedAt)],
+                  ...(open.contactId && open.deal !== undefined ? [['stage', tForm('stage'), deals.stageText(open.deal)] as [string, string, string]] : []),
                   ...(open.followup ? [['followup', t('forms.followup.button'), followupText(open, (key) => t(key)) ?? '-'] as [string, string, string]] : []),
                   ...(open.sheet ? [['sheet', t('forms.sheet.button'), sheetText(open, (key) => t(key)) ?? '-'] as [string, string, string]] : []),
                 ]} />
@@ -448,11 +472,19 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                     <UserRound className="size-4" /> {t('leads.openContact')}
                   </AreaLink>
                 )}
+                {dealActions.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {dealActions.map((a) => (
+                      <Button key={a.label} type="button" variant="outline" size="sm" onClick={() => { setOpenId(null); a.onSelect(); }}>{a.icon} {a.label}</Button>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
         </SheetContent>
       </Sheet>
+      {deals.dialog}
     </div>
   );
 }

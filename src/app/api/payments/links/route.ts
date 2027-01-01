@@ -1,9 +1,12 @@
 // GET  /api/payments/links — payment links, newest first (agent and above).
+//      { links, request_items: true } while PAYMENT_REQUEST_ITEMS_ENABLED is on (backlog 332), else { links }.
 //      ?status=&conversation_id=&order_id=&contact_id=&before=<ISO>&limit=&q=<description or customer name>
 // POST /api/payments/links — create a Razorpay link (agent and above).
 //      { amount (major units, e.g. "499.50") | amount_minor, currency, description?,
 //        conversation_id? | contact_id? | order_id?, expire_minutes?,
 //        send?: true, message?, client_request_id }
+//      With request_items also items?: [{ name, quantity, unit_amount_minor }] and expires_at? (an ISO time with its zone, instead of
+//      expire_minutes). The amount is then the sum of the lines: it may be left out, and one that differs is refused.
 //      `client_request_id` (a UUID per click) is the idempotency key: the same id
 //      returns the link already created, never a second one. With `send`, the
 //      link is then sent into the conversation from its own number.
@@ -18,15 +21,18 @@ import { getT } from '@/lib/i18n/translate';
 import {
   createPaymentLinkRecord,
   DESCRIPTION_MAX,
+  itemsTotal,
   listPaymentLinks,
   MAX_EXPIRE_MINUTES,
   MESSAGE_MAX,
   MIN_EXPIRE_MINUTES,
   PAYMENT_LINK_STATUSES,
+  PaymentLinkError,
   requestPaymentReference,
   validateCreateInput,
   type PaymentLinkStatus,
 } from '@/lib/payments/links';
+import { parsePaymentItems, paymentRequestItemsEnabled, type PaymentItem } from '@/lib/payments/link-items';
 import { linkErrorResponse, sendLinkInto, type SendResult } from '@/lib/payments/http';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -37,6 +43,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const CREATE_LIMIT = { limit: 20, windowMs: 60_000 };
 /** Per workspace, so many agents together cannot flood Razorpay. */
 const ACCOUNT_CREATE_LIMIT = { limit: 300, windowMs: 60 * 60_000 };
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const given = (value: unknown) => value !== undefined && value !== null;
 
 /** undefined when absent, null when present but not a UUID. */
 const optionalId = (value: unknown): string | null | undefined => {
@@ -66,7 +75,7 @@ export async function GET(request: Request) {
       before,
       limit: Number.isFinite(limit) ? limit : 50,
     }));
-    return NextResponse.json({ links }, { headers });
+    return NextResponse.json({ links, ...(paymentRequestItemsEnabled() ? { request_items: true } : {}) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -89,9 +98,17 @@ export async function POST(request: Request) {
     const clientRequestId = typeof input.client_request_id === 'string' && UUID.test(input.client_request_id) ? input.client_request_id : null;
     if (!clientRequestId) return NextResponse.json({ error: t('invalidRequest'), code: 'client_request_id' }, { status: 400 });
     const currency = typeof input.currency === 'string' ? input.currency.trim().toUpperCase() : '';
+    if ((given(input.items) || given(input.expires_at)) && !paymentRequestItemsEnabled()) throw new PaymentLinkError('items_off');
+    let items: PaymentItem[] | null = null;
+    if (given(input.items)) {
+      items = parsePaymentItems(input.items);
+      if (!items) throw new PaymentLinkError('invalid_items');
+    }
     let amountMinor: number;
     try {
-      if (input.amount_minor !== undefined) {
+      if (items && !given(input.amount) && !given(input.amount_minor)) {
+        amountMinor = itemsTotal(items);
+      } else if (items ? given(input.amount_minor) : input.amount_minor !== undefined) {
         amountMinor = typeof input.amount_minor === 'number' ? input.amount_minor : NaN;
       } else if (typeof input.amount === 'string' || typeof input.amount === 'number') {
         amountMinor = parseAmountField(input.amount, currency);
@@ -114,6 +131,13 @@ export async function POST(request: Request) {
       }
       expireBy = new Date(Date.now() + minutes * 60_000);
     }
+    if (given(input.expires_at)) {
+      const at = typeof input.expires_at === 'string' && ISO_TIME.test(input.expires_at) ? new Date(input.expires_at) : null;
+      // One way to say it, and the same limits as expire_minutes (a date that does not exist fails them too).
+      const minutes = at && !expireBy ? (at.getTime() - Date.now()) / 60_000 : NaN;
+      if (!(minutes >= MIN_EXPIRE_MINUTES && minutes <= MAX_EXPIRE_MINUTES)) throw new PaymentLinkError('invalid_expiry');
+      expireBy = at;
+    }
     const conversationId = optionalId(input.conversation_id);
     const contactId = optionalId(input.contact_id);
     const orderId = optionalId(input.order_id);
@@ -124,7 +148,7 @@ export async function POST(request: Request) {
     if (message !== undefined && message.length > MESSAGE_MAX) return NextResponse.json({ error: t('invalid_message'), code: 'invalid_message' }, { status: 400 });
 
     // Bad input is refused here, before the workspace limit is spent or Razorpay is called.
-    validateCreateInput({ amountMinor, currency, description: description as string | null, expireBy });
+    validateCreateInput({ amountMinor, currency, description: description as string | null, items, expireBy });
 
     const accountLimit = await checkRateLimit(`paymentLinkAccount:${ctx.accountId}`, ACCOUNT_CREATE_LIMIT);
     if (!accountLimit.success) return rateLimitResponse(accountLimit);
@@ -135,10 +159,12 @@ export async function POST(request: Request) {
       amountMinor,
       currency,
       description: description as string | null,
+      items,
       conversationId: conversationId ?? null,
       contactId: contactId ?? null,
       orderId: orderId ?? null,
       expireBy,
+      expireByChosen: given(input.expires_at),
       referenceId: requestPaymentReference(ctx.accountId, ctx.userId, clientRequestId),
     });
     if (created.outcome === 'rejected') {

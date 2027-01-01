@@ -155,7 +155,7 @@ describe('/api/whatsapp/templates/ai-tools', () => {
     expect(await res.json()).toEqual({ text: 'Hi {{1}}, it is ready today' })
     expect(mocks.requestMeter).toHaveBeenCalledTimes(1)
     expect(mocks.requestMeter).toHaveBeenCalledWith('account-1', 2_000, {
-      conversationId: null, mode: 'draft', provider: 'openai', model: 'gpt-test', keySource: 'workspace',
+      memberId: 'admin-1', conversationId: null, mode: 'draft', provider: 'openai', model: 'gpt-test', keySource: 'workspace',
     })
     expect(mocks.beforeAttempt).toHaveBeenCalledTimes(1)
     expect(mocks.afterAttempt).toHaveBeenCalledTimes(1)

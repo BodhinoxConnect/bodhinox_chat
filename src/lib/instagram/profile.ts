@@ -17,6 +17,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { instagramAccountLimit } from './account-limit';
 import { instagramConfig, instagramProfilePhotosEnabled } from './config';
 import { getProfile, isMetaThrottle, isMetaTokenInvalid, onConnection, type InstagramProfile } from './graph';
 import { pausePhotoReads, photoReadAnswered, photoReadsPaused, storeProfilePhoto } from './profile-photo';
@@ -28,13 +29,12 @@ interface Target { igsid: string; contactId: string; igAccountId: string; tokenE
 /** profile_pic is asked for only while the photo switch is on. */
 const photoOption = () => (instagramProfilePhotosEnabled() ? { photo: true } : {});
 
-/** Meta's codes that are about the account, not the customer: application limit (341), temporarily blocked (368), the Page, Instagram
- * and Messenger rate limits (80001, 80002, 80006) and an expired session (102). */
-const ACCOUNT_CODES = [102, 341, 368, 80001, 80002, 80006];
+/** Meta's code for an expired session: about the account, not the customer. */
+const SESSION_EXPIRED = 102;
 /** The account cannot read now, whoever the customer is: throttled, blocked or its token refused. Permission codes (3, 10, 200-299) are
  * left out: some are about one person, who must not stop everyone's photos. */
 const accountRefused = (error: unknown): boolean =>
-  isMetaThrottle(error) || isMetaTokenInvalid(error) || (error instanceof MetaApiError && ACCOUNT_CODES.includes(error.code ?? -1));
+  isMetaThrottle(error) || instagramAccountLimit(error) !== null || isMetaTokenInvalid(error) || (error instanceof MetaApiError && error.code === SESSION_EXPIRED);
 /** The refusals that are an answer about the customer: unknown user (100, subcode 33), no profile consent (230, needs live capture).
  * Any other one costs the photo job its day only. */
 const customerRefused = (error: MetaApiError): boolean => (error.code === 100 && error.subcode === 33) || error.code === 230;

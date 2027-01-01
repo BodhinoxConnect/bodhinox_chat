@@ -145,6 +145,58 @@ describe.skipIf(!databases)('voice note transcripts (real database)', { timeout:
       expect((await jobsOf(id)).map((j) => [j.payload, j.max_attempts])).toEqual([[{ messageId: id, conversationId: a.conversationId, request: 1 }, 3]]);
     });
 
+    it("counts a note a member asked for toward their own limit, and one that came in by itself toward nobody's (backlog 367)", async () => {
+      vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+      const agent = a.users.agent.userId;
+      const whose = async (job: Job) => (await q("SELECT requested_by FROM usage_events WHERE account_id=$1 AND metric='ai_tokens' AND source_key LIKE $2", [a.accountId, `%${(job as { id: string }).id}%`])).map((r) => r.requested_by);
+      const asked = await voice(a), over = await voice(a), automatic = await voice(a);
+      await ask(a, asked);
+      const [first] = await jobsOf(asked);
+      await handleJob(first);
+      expect([(await rowOf(asked)).status, await whose(first)]).toEqual(['ready', [agent]]);
+      await q('INSERT INTO ai_member_limits(account_id,user_id,monthly_tokens) VALUES($1,$2,1)', [a.accountId, agent]);
+      try {
+        await ask(a, over);
+        await enqueueTranscriptionForInbound(a.accountId, automatic);
+        const [refused] = await jobsOf(over), [own] = await jobsOf(automatic);
+        await handleJob(refused);
+        expect(await rowOf(over)).toMatchObject({ status: 'failed', error_code: 'member_limit' });
+        await handleJob(own);
+        expect([(await rowOf(automatic)).status, await whose(own)]).toEqual(['ready', [null]]);
+        expect(transcribe).toHaveBeenCalledTimes(2);
+      } finally {
+        await q('DELETE FROM ai_member_limits WHERE account_id=$1', [a.accountId]);
+      }
+    });
+
+    it("refuses Try again over the member's own limit before it uses up a request (backlog 367)", async () => {
+      vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+      const { POST } = await import('@/app/api/inbox/transcripts/[messageId]/route');
+      const press = async (messageId: string, user = a.users.agent) => {
+        const res = await callRoute(POST, await signedRequest(user, 'POST', `/api/inbox/transcripts/${messageId}`), { messageId });
+        return [res.status, (await res.json()).code];
+      };
+      const failed = await voice(a), fresh = await voice(a), done = await voice(a);
+      await ask(a, failed);
+      await finishTranscript(a.accountId, failed, 1, { status: 'failed', errorCode: 'member_limit' });
+      await ready(a, done);
+      await q('INSERT INTO ai_member_limits(account_id,user_id,monthly_tokens) VALUES($1,$2,1)', [a.accountId, a.users.agent.userId]);
+      try {
+        for (let i = 0; i < 6; i++) expect(await press(failed)).toEqual([402, 'member_limit']);
+        expect(await press(fresh)).toEqual([402, 'member_limit']);
+        expect([await rowOf(failed), (await jobsOf(failed)).length]).toMatchObject([{ status: 'failed', error_code: 'member_limit', requests: 1 }, 1]);
+        expect([await rowOf(fresh), await jobsOf(fresh)]).toEqual([undefined, []]);
+        // Nothing to queue: no limit is needed. Another member has room.
+        expect(await press(done)).toEqual([200, undefined]);
+        expect(await press(fresh, a.users.admin)).toEqual([202, undefined]);
+        await q('UPDATE ai_member_limits SET monthly_tokens=1000000 WHERE account_id=$1', [a.accountId]);
+        expect(await press(failed)).toEqual([202, undefined]);
+        expect(await rowOf(failed)).toMatchObject({ status: 'pending', requests: 2 });
+      } finally {
+        await q('DELETE FROM ai_member_limits WHERE account_id=$1', [a.accountId]);
+      }
+    });
+
     it('writes one note out and charges once, also when the finished job runs again', async () => {
       const id = await voice(a);
       expect(await enqueueTranscriptionForInbound(a.accountId, id)).toBe(true);

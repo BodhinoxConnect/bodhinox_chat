@@ -31,6 +31,7 @@ import { loadActiveConnectionTx, type ActiveConnectionSecrets } from './connecti
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
 import { adLeadFollowupEnabled } from './lead-followup-flag';
 import { queueLeadFollowupTx } from './lead-followup-queue';
+import { LEAD_DEAL_COLUMNS, leadDealCells, leadStageSql, loadLeadDeals, type LeadDealDto, type LeadDeals } from './lead-deals';
 import type { LeadSheetStatus } from './lead-sheet';
 import { adLeadSheetEnabled, queueLeadSheetTx } from './lead-sheet-queue';
 import { notifyNewAdLead } from '@/lib/notifications/emit';
@@ -421,6 +422,8 @@ export interface LeadsFilter {
   from?: string | null;
   to?: string | null;
   cursor?: string | null;
+  /** The pipeline stage of each lead, only for a member who may see deals: set by the route (leadDealsOf), never by parseLeadsFilter. */
+  deals?: LeadDeals;
 }
 
 export class LeadsInputError extends Error {}
@@ -466,6 +469,7 @@ function whereFor(accountId: string, filter: LeadsFilter): Prisma.Sql {
   if (filter.adId) parts.push(Prisma.sql`l.ad_id=${filter.adId}`);
   if (filter.from) parts.push(Prisma.sql`l.received_at >= ${filter.from}::date`);
   if (filter.to) parts.push(Prisma.sql`l.received_at < (${filter.to}::date + 1)`);
+  if (filter.deals?.stage) parts.push(leadStageSql(accountId, Prisma.sql`l.contact_id`, filter.deals.stage));
   return Prisma.join(parts, ' AND ');
 }
 
@@ -497,6 +501,8 @@ export interface LeadDto {
   receivedAt: string;
   /** The form's auto-reply to this lead; absent while AD_LEAD_FOLLOWUP_ENABLED is off, null when there was none. */
   followup?: { status: LeadFollowupStatus; reason: string | null } | null;
+  /** The deal of the lead's contact; absent while AD_LEAD_DEALS_ENABLED is off or the member may not see deals, null when there is none. */
+  deal?: LeadDealDto | null;
   /** The lead's row in the form's Google Sheet; absent while AD_LEAD_SHEET_ENABLED is off, null when there was none. */
   sheet?: { status: LeadSheetStatus; reason: string | null } | null;
 }
@@ -564,8 +570,9 @@ export async function listLeads(ctx: TenantContext, filter: LeadsFilter): Promis
       WHERE ${whereFor(ctx.accountId, filter)}${after} ORDER BY l.received_at DESC, l.id DESC LIMIT ${LEADS_PAGE_SIZE + 1}`);
     const page = rows.slice(0, LEADS_PAGE_SIZE);
     const last = page[page.length - 1];
+    const deals = filter.deals && await loadLeadDeals(tx, ctx.accountId, page.map((row) => row.contact_id));
     return {
-      leads: page.map((row) => toLeadDto(row, mask)),
+      leads: page.map((row) => ({ ...toLeadDto(row, mask), ...(deals && { deal: deals.get(row.contact_id ?? '') ?? null }) })),
       nextCursor: rows.length > LEADS_PAGE_SIZE && last ? encodeCursor(last.received_key, last.id) : null,
     };
   });
@@ -617,11 +624,13 @@ export async function exportLeadsCsv(ctx: TenantContext & { userId: string }, fi
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'meta_leads.export',${filter.formId ?? null},${JSON.stringify({ rows: leads.length })}::jsonb)`;
     const tz = await workspaceTimezone(tx, ctx.accountId);
     const followups = adLeadFollowupEnabled();
-    const header = ['Received at', 'Lead created at', 'Lead ID', 'Form', 'Form ID', 'Ad', 'Ad ID', 'Campaign', 'Status', 'Contact', ...(followups ? ['Auto-reply'] : []), ...keys];
+    const deals = filter.deals && await loadLeadDeals(tx, ctx.accountId, rows.map((row) => row.contact_id));
+    const header = ['Received at', 'Lead created at', 'Lead ID', 'Form', 'Form ID', 'Ad', 'Ad ID', 'Campaign', 'Status', 'Contact', ...(followups ? ['Auto-reply'] : []), ...(deals ? LEAD_DEAL_COLUMNS : []), ...keys];
     const lines = leads.map((lead) => [
       toZonedIso(lead.receivedAt, tz), toZonedIso(lead.leadCreatedAt, tz), lead.leadgenId, lead.formName, lead.formId, lead.adName, lead.adId, lead.campaignName,
       lead.status, lead.contactName,
       ...(followups ? [lead.followup ? [lead.followup.status, lead.followup.reason].filter(Boolean).join(': ') : ''] : []),
+      ...(deals ? leadDealCells(deals.get(lead.contactId ?? '')) : []),
       ...keys.map((key) => lead.answers.find((a) => a.name === key)?.values.join('; ') ?? ''),
     ].map(csvCell).join(','));
     return { csv: `﻿${[header.map(csvCell).join(','), ...lines].join('\r\n')}\r\n`, rows: leads.length };

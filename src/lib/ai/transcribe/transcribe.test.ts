@@ -10,6 +10,7 @@ import { MAX_AUDIO_BYTES, overLength, sniffAudio, type AudioKind } from './audio
 import { audioLength, LOWEST_BYTES_PER_SECOND, oggDurationSeconds } from './audio-length';
 import { voiceTranscriptsEnabled } from './flag';
 import { MAX_GEMINI_AUDIO_BYTES } from './gemini';
+import { AiMemberLimitError } from '../member-limits';
 import { MAX_TRANSCRIPT_CHARS, transcribeAudio, TranscribeError } from './index';
 import { parseTranscribePayload } from './job-contract';
 import { transcribeRuntime } from './runtime';
@@ -252,7 +253,7 @@ describe('audio checks', () => {
 
 describe('transcribeAudio', () => {
   const call = (data: Uint8Array = ogg(10), over = {}) =>
-    transcribeAudio({ accountId: ACCOUNT, sourceKey: 'task:j1', bytes: data, conversationId: null, ...over }, {} as never);
+    transcribeAudio({ accountId: ACCOUNT, sourceKey: 'task:j1', bytes: data, conversationId: null, memberId: null, ...over }, {} as never);
   const provider = (body: unknown, init: ResponseInit = {}) => {
     const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify(body), init));
     vi.stubGlobal('fetch', fetchMock);
@@ -275,7 +276,7 @@ describe('transcribeAudio', () => {
     expect((form.get('file') as File).name).toBe('voice.ogg');
     expect([form.get('model'), form.get('response_format')]).toEqual(['gpt-transcribe', 'json']);
     expect(h.reserve).toHaveBeenCalledExactlyOnceWith(ACCOUNT, 'task:j1',
-      { site: 'transcription', tokens: 2320, workspaceCap: true, keySource: 'platform' }, {});
+      { site: 'transcription', tokens: 2320, workspaceCap: true, keySource: 'platform', memberId: null }, {});
     expect(h.settle).toHaveBeenCalledExactlyOnceWith({ id: 'r' }, { tokens: 105, log: expect.objectContaining({ mode: 'transcribe', keySource: 'platform', totalTokens: 105 }) });
     expect(h.fail).not.toHaveBeenCalled();
   });
@@ -412,6 +413,10 @@ describe('transcribeAudio', () => {
     const fetchMock = provider({ text: 'x' });
     h.reserve.mockRejectedValue(Object.create(PlanLimitError.prototype));
     expect((await codeOf(call())).code).toBe('quota');
+    // Asked for by a member who is over their own limit (backlog 367): a reason of its own.
+    h.reserve.mockRejectedValue(new AiMemberLimitError('own limit'));
+    const own = await codeOf(call(ogg(10), { memberId: ACCOUNT }));
+    expect([own.code, own.transient, h.reserve.mock.calls.at(-1)![2].memberId]).toEqual(['member_limit', false, ACCOUNT]);
     h.reserve.mockRejectedValue(new Error('database down'));
     await expect(call()).rejects.toThrow('database down');
     expect(fetchMock).not.toHaveBeenCalled();

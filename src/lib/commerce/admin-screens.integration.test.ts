@@ -93,6 +93,16 @@ describe.skipIf(!ownerUrl || !appUrl)('store staff screens on PostgreSQL', { tim
     await expect(prepareShopFileDelete({ ...admin, role: 'agent' }, used, { userId: randomUUID(), role: 'agent' })).rejects.toMatchObject({ code: 'forbidden' });
     expect(await prepareShopFileDelete(admin, used, { userId: owner, role: 'admin' })).toMatchObject({ outcome: 'hidden' });
     expect((await db.query('SELECT in_library, deleted_at FROM media_objects WHERE id=$1', [used])).rows).toEqual([{ in_library: false, deleted_at: null }]);
+    // The link page's own sharing picture counts as used too.
+    await db.query('INSERT INTO shop_link_page(account_id,image) VALUES($1,$2)', [account, `media:${unused}`]);
+    expect(await fileUses(admin, unused)).toEqual([{ kind: 'link_page', name: '' }]);
+    expect(await fileUses(outsider, unused)).toEqual([]);
+    // So does its gallery (backlog 302); a caption that only mentions the id does not.
+    await db.query('UPDATE shop_link_page SET image=NULL, gallery=$2::jsonb WHERE account_id=$1', [account, JSON.stringify([{ id: used, alt: `media:${unused}` }])]);
+    expect(await fileUses(admin, unused)).toEqual([]);
+    await db.query('UPDATE shop_link_page SET gallery=$2::jsonb WHERE account_id=$1', [account, JSON.stringify([{ id: used, alt: null }, { id: unused, alt: 'Tea' }])]);
+    expect(await fileUses(admin, unused)).toEqual([{ kind: 'link_page', name: '' }]);
+    await db.query('DELETE FROM shop_link_page WHERE account_id=$1', [account]);
     expect(await prepareShopFileDelete(admin, unused, { userId: owner, role: 'admin' })).toMatchObject({ outcome: 'remove' });
   });
 });

@@ -13,10 +13,14 @@
 // each recipient keeps its outbound intent.
 // ============================================================
 
+import { Prisma } from '@prisma/client';
 import { AuthError } from '@/lib/auth/errors';
+import { repeatOnDeadlock } from '@/lib/db/deadlock';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
+import { RESUME_MAX_PER_REQUEST } from '@/lib/whatsapp/broadcast-resume';
+import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { insideWindow, windowFromRow } from './send-window';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +41,7 @@ async function audit(tx: TenantTransaction, scope: TenantContext, action: string
  * Pause a sending campaign. False when it is not (or no longer) sending, or is
  * an API campaign (those take recipients per request and have nothing queued
  * to hold back); a 404 AuthError when it is not in this workspace.
+ * Anybody with campaign rights may pause, stop and cancel (also a scheduled one: schedule.ts), whatever their channel access: an emergency stop.
  */
 export async function pauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
@@ -57,15 +62,33 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
  * Put a paused campaign back to 'sending' so the next dispatch pass may run.
  * False when it is not paused, or when it was set up on a template in review (v1.3-b): that one starts only
  * through its release (awaiting-template). The caller queues the pass.
+ *
+ * A "Retry failed" whose job came or stopped while the campaign was paused did not do its work, and the pass the caller queues only
+ * sends to pending people: that job runs again. It tries only its own list, and of those only who is still failed, so nobody it sent
+ * to before the pause gets a second message. One without a list (its first pass, or one that waited for its send window or Meta's rate
+ * limit) gets the people who are failed now, at most a pass of them, so not also those the pending pass fails on. Somebody Meta took
+ * the message of is among them only when this request has not prepared a new send for them yet (prepareFailedRetry), or the old
+ * answer would count as a new message.
  */
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
+    const [before] = await tx.$queryRaw<{ paused_at: Date | null; retry_request_id: string | null }[]>`SELECT paused_at, retry_request_id::text FROM broadcasts
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused' FOR UPDATE`;
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
         AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;
     if (!rows.length) return false;
+    await tx.$executeRaw`UPDATE jobs j SET status='pending', attempts=0, run_at=now(), lease_until=NULL, lease_token=NULL, last_error=NULL, updated_at=now(),
+        payload=CASE WHEN payload ? 'recipientIds' THEN payload ELSE payload || jsonb_build_object('recipientIds', (
+          SELECT COALESCE(jsonb_agg(f.id), '[]'::jsonb) FROM (SELECT r.id FROM broadcast_recipients r
+            WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='failed' AND r.outcome_uncertain_at IS NULL
+              AND (r.error_code IS NULL OR r.error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
+              AND (r.whatsapp_message_id IS NULL OR j.payload->>'retryId' <> COALESCE(${before?.retry_request_id ?? null}::text, ''))
+            ORDER BY r.created_at, r.id LIMIT ${RESUME_MAX_PER_REQUEST}::int) f)) END
+      WHERE tenant_id=${scope.accountId}::uuid AND type='broadcast.dispatch' AND status='done' AND updated_at >= ${before?.paused_at ?? null}::timestamptz
+        AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope'='failed'`;
     await audit(tx, scope, 'campaigns.resumed', broadcastId);
     return true;
   }, getWorkerPrisma());
@@ -133,9 +156,13 @@ export interface CancelRemainingResult {
  * reconciliation; nothing clears an intent here. Returns null when the
  * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
+ *
+ * It takes the campaign and then its people; saving a refused send takes the person and then, for the counts, the campaign. When
+ * PostgreSQL ends the cancel to resolve that deadlock, nothing of it is stored, so it is simply done again. More sends can be
+ * saved meanwhile (several under way, backlog 81), hence more than one more try.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
-  return withTenant(scope, async (tx) => {
+  return repeatOnDeadlock(() => withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND (kind<>'api' OR waiting_until IS NOT NULL)
@@ -160,5 +187,5 @@ export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId
       VALUES(${scope.accountId}::uuid,${scope.userId ?? null}::uuid,'campaigns.cancelled_remaining',${broadcastId},
         ${JSON.stringify({ broadcast_id: broadcastId, cancelled, held_for_review: n })}::jsonb)`;
     return { cancelled, heldForReview: n };
-  }, getWorkerPrisma());
+  }, getWorkerPrisma()));
 }

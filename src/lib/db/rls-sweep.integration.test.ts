@@ -457,7 +457,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = ANY(ARRAY['chat_links','chat_link_clicks','chat_link_attributions']::regclass[]) ORDER BY 1`);
     const worker = { forced: true, app_updates: null, app_inserts: false, app_deletes: false, worker_inserts: true, worker_updates: null };
     expect(rows).toEqual([{ name: "chat_link_attributions", ...worker, worker_updates: ["assign_handled_at", "assigned_user_id"] }, { name: "chat_link_clicks", ...worker },
-      { name: "chat_links", forced: true, app_updates: ["archived_at", "assign_mode", "assign_to", "name", "prefill", "tag_id", "updated_at", "whatsapp_config_id"],
+      { name: "chat_links", forced: true, app_updates: ["archived_at", "assign_mode", "assign_to", "name", "prefill", "tag_id", "updated_at", "web_url", "whatsapp_config_id"],
         app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: ["round_robin_last_user_id"] }]);
   });
 
@@ -897,6 +897,23 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     const valid = await pool.query(`SELECT conname::text AS name FROM pg_constraint WHERE convalidated AND conname IN ('ai_contact_suggestions_contact_fkey',
       'ai_contact_suggestions_recording_fkey','tags_ai_remove_when_check','tags_ai_may_remove_needs_when_check','ai_workspace_settings_call_detail_fields_check','ai_usage_log_mode_check')`);
     expect(valid.rows).toHaveLength(6);
+  });
+
+  it("[TEN-01] covers the AI limits per team member (backlog 367): forced RLS, admins only, the worker only reads; the app role reads who asked in usage_events.requested_by (no API shows it), not in ai_usage_log", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT pg_get_expr(p.polqual, p.polrelid) LIKE '%app_write_allowed(%admin%' FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'admin_rows') AS admins_only,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p WHERE has_table_privilege(r, c.oid, p) ORDER BY 1) AS granted,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        (SELECT bool_and(convalidated) FROM pg_constraint WHERE conrelid = c.oid) AS valid,
+        has_column_privilege('bodhinox_app', 'ai_usage_log', 'requested_by', 'SELECT') AS app_reads_log,
+        has_column_privilege('bodhinox_app', 'usage_events', 'requested_by', 'SELECT') AS app_reads_ledger
+      FROM pg_class c WHERE c.oid = 'ai_member_limits'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["admin_rows", "worker_read"], scoped: true, admins_only: true,
+      granted: ["bodhinox_app DELETE", "bodhinox_app INSERT", "bodhinox_app SELECT", "bodhinox_worker SELECT"],
+      app_updates: ["monthly_tokens", "updated_at", "updated_by"], valid: true, app_reads_log: false, app_reads_ledger: true }]);
   });
 
   it("[TEN-01] covers the scoring rules for leads (v3.4-a): forced RLS, agents read, admins write, the worker only reads", async () => {

@@ -12,7 +12,7 @@ export interface ThreadTranscripts {
   canTranscribe: boolean;
   canTranslate: boolean;
   /** Asks for one voice note to be written out; an InboxTranscripts key when it was refused. */
-  request: (messageId: string) => Promise<'limit' | 'notAvailable' | 'requestFailed' | null>;
+  request: (messageId: string) => Promise<'limit' | 'memberLimit' | 'notAvailable' | 'requestFailed' | null>;
 }
 
 const VoiceTranscriptsContext = createContext<ThreadTranscripts | null>(null);

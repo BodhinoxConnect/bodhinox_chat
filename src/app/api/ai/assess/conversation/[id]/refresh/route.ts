@@ -3,7 +3,8 @@
 //   jobs row commit together before the 202 { status: 'queued' |
 //   'already_queued' } (one manual run per conversation per 10 minutes). 409
 //   { code: 'feature_off' } when the workspace has not turned assessments on;
-//   404 for a conversation outside the caller's workspace. Queuing calls no
+//   404 for a conversation outside the caller's workspace; 402
+//   { code: 'member_limit' } when the caller's own AI limit is reached. Queuing calls no
 //   provider; the job asks the model only when the deployment switch is not
 //   off and the workspace has a key and room in its limits, else it keeps the
 //   keyword result. Session and CSRF are enforced by the proxy.
@@ -12,9 +13,11 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { readAiSettings } from '@/lib/ai/settings';
+import { memberAiLimitsEnabled } from '@/lib/ai/member-limits';
+import { requireRefreshRoom } from '@/lib/ai/assess/job';
 import { conversationExists, queueAssessmentRefresh } from '@/lib/ai/assess/repo';
 import { getT } from '@/lib/i18n/translate';
 
@@ -33,11 +36,17 @@ export async function POST(_request: Request, { params }: Params) {
     if (!account.success) return rateLimitResponse(account);
     const { id } = await params;
     if (!UUID.test(id)) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
-    const outcome = await withTenant(tenantOf(ctx), async (tx) => {
+    const checked = memberAiLimitsEnabled();
+    const queue = (tx: TenantTransaction) => queueAssessmentRefresh(tx, ctx.accountId, id, ctx.userId);
+    let outcome = await withTenant(tenantOf(ctx), async (tx) => {
       if (!(await conversationExists(tx, ctx.accountId, id))) return 'not_found' as const;
       if (!(await readAiSettings(tx, ctx.accountId)).assessment_enabled) return 'feature_off' as const;
-      return queueAssessmentRefresh(tx, ctx.accountId, id);
+      return checked ? 'check' as const : queue(tx);
     });
+    if (outcome === 'check') {
+      await requireRefreshRoom(ctx.accountId, ctx.userId, id);
+      outcome = await withTenant(tenantOf(ctx), queue);
+    }
     if (outcome === 'not_found') return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
     if (outcome === 'feature_off') return NextResponse.json({ error: 'feature_off', code: 'feature_off' }, { status: 409 });
     return NextResponse.json({ status: outcome }, { status: 202 });

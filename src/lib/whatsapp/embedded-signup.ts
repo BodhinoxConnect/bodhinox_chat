@@ -38,7 +38,24 @@ export type EmbeddedSignupEvent =
   /** A WhatsApp Business app (coexistence) finish; v5 sends the number, older sessions only the WABA. */
   | { kind: 'bizApp'; wabaId: string | null; phoneNumberId: string | null }
   | { kind: 'cancel'; step: string | null }
-  | { kind: 'error'; message: string | null };
+  | { kind: 'error'; message: string | null; code?: number };
+
+/**
+ * Meta's codes for a number that cannot be connected as it is, to the text the admin gets (Settings.embeddedSignup.popup).
+ * Source: Meta's page "Embedded Signup Flow Errors", read 1 January 2027.
+ */
+const POPUP_ERRORS = {
+  2494064: 'registered', 3441070: 'inUse', 3441069: 'onWhatsApp', 3441093: 'disconnecting',
+  3441067: 'otherPortfolio', 3441074: 'managed', 3441090: 'ownAccount', 3441091: 'billed',
+  3441075: 'twoStepOn',
+  3441045: 'notEligible', 3441077: 'notEligible',
+} as const;
+export type SignupPopupError = (typeof POPUP_ERRORS)[keyof typeof POPUP_ERRORS];
+
+/** The text for a code the popup reported, or null for one we have no words for. */
+export function signupPopupError(code: number | undefined): SignupPopupError | null {
+  return code !== undefined && Object.hasOwn(POPUP_ERRORS, code) ? POPUP_ERRORS[code as keyof typeof POPUP_ERRORS] : null;
+}
 
 /**
  * The extras the button passes to FB.login. Embedded Signup v5 (v2 and v3 were
@@ -122,7 +139,8 @@ export function parseEmbeddedSignupMessage(origin: string, data: unknown): Embed
     return { kind: 'cancel', step: typeof fields.current_step === 'string' ? fields.current_step : null };
   }
   if (event === 'ERROR') {
-    return { kind: 'error', message: typeof fields.error_message === 'string' ? fields.error_message : null };
+    const code = Number(fields.error_code);
+    return { kind: 'error', message: typeof fields.error_message === 'string' ? fields.error_message : null, ...(Number.isInteger(code) && code > 0 ? { code } : {}) };
   }
   return null;
 }

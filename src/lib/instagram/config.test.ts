@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igPostBindingsEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igPostBindingsEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
 } from './config';
 
 const FULL = {
@@ -197,6 +197,12 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramOwnerLimitsEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, ownerLimitsEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('ownerLimitsEnabled');
+  });
+  it('limit protection is off unless its own flag is exactly "true" and INSTAGRAM_ENABLED is on (backlog 262)', () => {
+    const on = { INSTAGRAM_LIMIT_PROTECTION_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, on, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_LIMIT_PROTECTION_ENABLED: '1' }])
+      expect(instagramLimitProtectionEnabled(env)).toBe(false);
+    expect(instagramLimitProtectionEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
   });
   it('the backup public reply is off unless its own flag and INSTAGRAM_ENABLED are both true (igp-c)', () => {
     const on = { INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED: 'true' };

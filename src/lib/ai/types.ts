@@ -126,7 +126,7 @@ export type AiUsageMode = (typeof AI_USAGE_MODES)[number]
 
 /** Why an assistant task produced no model output (each has an AiFallback.<reason> message). */
 export const AI_FALLBACK_REASONS = [
-  'deployment_off', 'not_configured', 'feature_off', 'no_permission', 'quota',
+  'deployment_off', 'not_configured', 'feature_off', 'no_permission', 'quota', 'member_limit',
   'timeout', 'provider_error', 'invalid_output', 'guard_blocked',
 ] as const
 export type AiFallbackReason = (typeof AI_FALLBACK_REASONS)[number]

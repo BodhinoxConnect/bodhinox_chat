@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { assertMutation, requireSession } from '@/lib/auth/session';
@@ -31,9 +32,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     await requirePermission(tenantOf(caller), 'campaigns.send');
     const { id } = await params;
     if (!UUID.test(id)) return notFound();
-    const { listed, mask } = await withTenant(tenantOf(caller), async (tx) => ({
+    const found = await withTenant(tenantOf(caller), async (tx) => (await campaignUsable(tx, caller.accountId, id)) ? {
       listed: await listUncertainRecipients(tx, caller.accountId, id), mask: await loadPhoneMask(tx, tenantOf(caller)),
-    }));
+    } : null);
+    if (!found) return notFound();
+    const { listed, mask } = found;
     // A name can be the customer's number, as in Needs review.
     return NextResponse.json(mask ? { ...listed, recipients: listed.recipients.map((row) => ({
       ...row, contact_name: row.contact_name && maskPhonesInText(row.contact_name), contact_phone: maskContactIdentifier(row.contact_phone),
@@ -69,9 +72,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!RECONCILE_RESOLUTIONS.includes(resolution) || !Array.isArray(recipientIds) || recipientIds.length === 0
       || recipientIds.length > MAX_RECONCILE_BATCH || !recipientIds.every((r) => typeof r === 'string' && UUID.test(r)))
       return NextResponse.json({ error: `Choose sent or not_sent for 1 to ${MAX_RECONCILE_BATCH} recipients` }, { status: 400 });
-    const result = await withTenant(tenantOf(caller), (tx) => reconcileBroadcastRecipients(tx, {
+    const result = await withTenant(tenantOf(caller), async (tx) => (await campaignUsable(tx, caller.accountId, id)) ? reconcileBroadcastRecipients(tx, {
       accountId: caller.accountId, userId: caller.userId, broadcastId: id, recipientIds: recipientIds as string[], resolution,
-    }));
+    }) : null);
+    if (!result) return notFound();
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof ReconcileError) return notFound();

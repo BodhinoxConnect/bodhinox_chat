@@ -17,6 +17,8 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 
+import { withoutJit } from '@/lib/analytics/queries';
+import { campaignIdUsableSql, campaignUsableSql } from '@/lib/analytics/usable-channels';
 import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -52,9 +54,10 @@ async function audit(tx: TenantTransaction, scope: TenantContext, action: string
       ${JSON.stringify({ broadcast_id: broadcastId })}::jsonb)`;
 }
 
+/** A campaign the member may not see is answered like an unknown one. */
 async function campaignRow(tx: TenantTransaction, accountId: string, id: string): Promise<{ status: string; archived_at: Date | null }> {
   const [row] = await tx.$queryRaw<{ status: string; archived_at: Date | null }[]>`
-    SELECT status, archived_at FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
+    SELECT status, archived_at FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND ${campaignUsableSql(accountId)}`;
   if (!row) throw new OrganiseError('not_found', 404);
   return row;
 }
@@ -76,6 +79,7 @@ function openSend(accountId: string, broadcastId: string): Prisma.Sql {
 export async function archiveBroadcast(scope: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new OrganiseError('not_found', 404);
   await withTenant(scope, async (tx) => {
+    await campaignRow(tx, scope.accountId, id);
     const done = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE broadcasts b SET archived_at=now()
       WHERE b.account_id=${scope.accountId}::uuid AND b.id=${id}::uuid AND b.archived_at IS NULL
         AND b.status = ANY(${[...ARCHIVABLE_STATUSES]}::text[])
@@ -93,10 +97,10 @@ export async function archiveBroadcast(scope: TenantContext, id: string): Promis
 export async function unarchiveBroadcast(scope: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new OrganiseError('not_found', 404);
   await withTenant(scope, async (tx) => {
+    await campaignRow(tx, scope.accountId, id);
     const changed = await tx.$executeRaw`UPDATE broadcasts SET archived_at=NULL
       WHERE account_id=${scope.accountId}::uuid AND id=${id}::uuid AND archived_at IS NOT NULL`;
     if (changed) await audit(tx, scope, 'broadcast.unarchived', id);
-    else await campaignRow(tx, scope.accountId, id);
   });
 }
 
@@ -151,22 +155,24 @@ export interface CampaignLabels {
 export async function listCampaignLabels(scope: TenantContext, ids: readonly string[]): Promise<CampaignLabels> {
   const asked = [...new Set(ids)].slice(0, MAX_SALES_CAMPAIGNS);
   return withTenant(scope, async (tx) => {
+    await withoutJit(tx);
     const labels = await tx.$queryRaw<{ name: string; campaigns: number }[]>`
       SELECT min(name) AS name, count(*)::int AS campaigns FROM broadcast_labels
       WHERE account_id=${scope.accountId}::uuid GROUP BY lower(name) ORDER BY lower(name)`;
     const rows = asked.length ? await tx.$queryRaw<{ id: string; names: string[] }[]>`
       SELECT broadcast_id::text AS id, array_agg(name ORDER BY lower(name)) AS names FROM broadcast_labels
-      WHERE account_id=${scope.accountId}::uuid AND broadcast_id = ANY(${asked}::uuid[]) GROUP BY broadcast_id` : [];
+      WHERE account_id=${scope.accountId}::uuid AND broadcast_id = ANY(${asked}::uuid[])
+        AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`broadcast_labels.broadcast_id`)} GROUP BY broadcast_id` : [];
     return { labels, by_campaign: Object.fromEntries(rows.map((row) => [row.id, row.names])) };
   });
 }
 
 /** The campaigns carrying a label (any case), newest first; `capped` when there are more than MAX_LABELLED_CAMPAIGNS. */
 export async function campaignIdsWithLabel(scope: TenantContext, name: string): Promise<{ ids: string[]; capped: boolean }> {
-  const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string }[]>`
+  const rows = await withTenant(scope, async (tx) => (await withoutJit(tx), tx.$queryRaw<{ id: string }[]>`
     SELECT b.id::text AS id FROM broadcast_labels l
     JOIN broadcasts b ON b.account_id=l.account_id AND b.id=l.broadcast_id
-    WHERE l.account_id=${scope.accountId}::uuid AND lower(l.name)=lower(${name})
-    ORDER BY b.created_at DESC, b.id DESC LIMIT ${MAX_LABELLED_CAMPAIGNS + 1}`);
+    WHERE l.account_id=${scope.accountId}::uuid AND lower(l.name)=lower(${name}) AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`b.id`)}
+    ORDER BY b.created_at DESC, b.id DESC LIMIT ${MAX_LABELLED_CAMPAIGNS + 1}`));
   return { ids: rows.slice(0, MAX_LABELLED_CAMPAIGNS).map((row) => row.id), capped: rows.length > MAX_LABELLED_CAMPAIGNS };
 }

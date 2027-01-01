@@ -4,12 +4,12 @@
 // connection is the live connection's DTO (never a token); missingScopes lists,
 // per feature, the permissions the grant lacks; manageEnabled says whether ad
 // changes may be sent (META_ADS_MANAGE_ENABLED); leadFollowup: true only while
-// AD_LEAD_FOLLOWUP_ENABLED is on; leadSheet: true only while AD_LEAD_SHEET_ENABLED
-// and Google Sheets are on. No Meta or Google call.
+// AD_LEAD_FOLLOWUP_ENABLED is on; leadDeals: true only while AD_LEAD_DEALS_ENABLED is on; leadSheet: true only
+// while AD_LEAD_SHEET_ENABLED and Google Sheets are on. No Meta or Google call.
 
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth/session';
-import { metaAdsManageEnabled, metaAdsStatus, missingScopes } from '@/lib/meta-ads/config';
+import { adLeadDealsEnabled, metaAdsManageEnabled, metaAdsStatus, missingScopes } from '@/lib/meta-ads/config';
 import { getConnection } from '@/lib/meta-ads/connection';
 import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
 import { adLeadSheetEnabled } from '@/lib/meta-ads/lead-sheet-queue';
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
       ...status,
       manageEnabled: metaAdsManageEnabled(),
       ...(adLeadFollowupEnabled() ? { leadFollowup: true } : {}),
+      ...(adLeadDealsEnabled() ? { leadDeals: true } : {}),
       ...(adLeadSheetEnabled() && googleSheetsStatus().enabled ? { leadSheet: true } : {}),
       connection,
       missingScopes: {

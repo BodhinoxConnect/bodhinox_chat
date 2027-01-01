@@ -42,6 +42,8 @@ import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/a
 import { buildApiRequest, type RequestValues } from '@/lib/flows/api-request'
 import type { ApiRequestNodeConfig } from '@/lib/flows/types'
 import { INSTAGRAM_OPT_OUT_WHILE_WAITING } from '@/lib/contacts/channel-consent'
+import { instagramLimitProtectionEnabled } from '@/lib/instagram/config'
+import { BlankMessageError } from '@/lib/instagram/errors'
 import { writeContactField } from '@/lib/contacts/field-write'
 import { getTagChainDepth } from '@/lib/contacts/tag-chain'
 import { engineSendText, engineSendInteractive,
@@ -665,7 +667,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
     logId: log.id,
     triggerEvent: input.triggerType,
   })
-  if (outcome === 'failed') await alertFailed(automation)
+  if (outcome === 'failed') await alertFailed(automation, log.id)
 
   // Atomic counter update via the SQL function from migration 007.
   // Doing this with a client-side read-modify-write raced when the
@@ -737,6 +739,28 @@ async function instagramWindowClosed(step: AutomationStep, args: ExecuteArgs): P
   const open = await withTenant({ accountId, role: 'owner' },
     (tx) => instagramAutomatedWindowOpen(tx, accountId, conversationId), getWorkerPrisma())
   return !open
+}
+
+const INSTAGRAM_LIMIT = 'waiting: Instagram limits messages from this account'
+
+/** When an Instagram rule's message step may go again (lib/instagram/send-limits.ts); null: now, or not such a step. */
+async function instagramPausedUntil(step: AutomationStep, args: ExecuteArgs): Promise<Date | null> {
+  if (!instagramLimitProtectionEnabled() || automationChannel(args.automation) !== 'instagram' || !MESSAGING_STEPS.has(step.step_type)) return null
+  let conversationId: string
+  try {
+    conversationId = await resolveConversationId(args)
+  } catch {
+    return null
+  }
+  const { chatPausedUntil } = await import('@/lib/instagram/send-limits')
+  return chatPausedUntil(args.automation.account_id, conversationId)
+}
+
+/** When the step may be tried again after `error`, a limit of the Instagram account; null for any other error. */
+async function retryAfterLimit(step: AutomationStep, args: ExecuteArgs, error: unknown): Promise<Date | null> {
+  if (!instagramLimitProtectionEnabled() || automationChannel(args.automation) !== 'instagram') return null
+  const { heldByLimit, RATE_PAUSE_MS } = await import('@/lib/instagram/send-limits')
+  return heldByLimit(error) ? await instagramPausedUntil(step, args) ?? new Date(Date.now() + RATE_PAUSE_MS) : null
 }
 
 /** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
@@ -886,6 +910,15 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         break
       }
 
+      // Backlog 262: Instagram limits the account: the rule goes on at this same step after the pause.
+      const paused = await instagramPausedUntil(step, args)
+      if (paused) {
+        const parkErr = await parkUntil(args, step.position, null, paused)
+        if (parkErr) throw new Error(tErr('scheduleWaitFailed', { message: parkErr.message }))
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'success', detail: INSTAGRAM_LIMIT })
+        return suspend(args, results, errorMessage)
+      }
+
       // v1.1-i: refused before the send, so the rule stops quietly: no intent, no failure alert.
       if (await consentStopsStep(step, args)) {
         results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: OPTED_OUT })
@@ -940,7 +973,19 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         dropped = true
         break
       }
-      const msg = err instanceof Error ? err.message : String(err)
+      // Refused only because Instagram limits the account: certainly not sent, so this step is tried again later.
+      const later = await retryAfterLimit(step, args, err)
+      if (later && !(await parkUntil(args, step.position, null, later))) {
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'success', detail: INSTAGRAM_LIMIT })
+        return suspend(args, results, errorMessage)
+      }
+      const blank = err instanceof BlankMessageError
+      if (blank) {
+        if (args.logId) blankRuns.add(args.logId)
+        const { notifyBlankMessage } = await import('@/lib/notifications/failure-alerts')
+        await notifyBlankMessage({ accountId: args.automation.account_id, kind: 'automation', sourceId: args.automation.id, stepType: step.step_type })
+      }
+      const msg = blank ? tErr('blankMessage') : err instanceof Error ? err.message : String(err)
       results.push({
         step_id: step.id,
         step_type: step.step_type,
@@ -1021,15 +1066,19 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
   if (outcome === 'dropped' && owner !== null) {
     await setLogStatus(args.logId, 'partial')
   }
-  if (outcome === 'failed') await alertFailed(args.automation)
+  if (outcome === 'failed') await alertFailed(args.automation, args.logId)
 }
+
+/** Runs that failed on a blank message in this call (backlog 267): notifyBlankMessage already told which step, once a day. */
+const blankRuns = new Set<string>()
 
 /**
  * Tell owners and admins a rule failed (at most once per automation per hour; the count goes in the
  * alert). Best-effort and never throws; loaded on demand so the engine's module graph is unchanged.
  * A window_closed ('dropped') run is not a failure and never alerts. No handoff or customer message.
  */
-async function alertFailed(automation: Automation): Promise<void> {
+async function alertFailed(automation: Automation, logId: string | null = null): Promise<void> {
+  if (logId && blankRuns.delete(logId)) return
   try {
     const { notifyAutomationFailed } = await import('@/lib/notifications/failure-alerts')
     await notifyAutomationFailed({ accountId: automation.account_id, automationId: automation.id, name: automation.name })
@@ -1102,7 +1151,8 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       const cfg = step.step_config as SendMessageStepConfig
       if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_message' }))
       const text = interpolate(cfg.text, args, await workspaceValuesFor(args.automation.account_id, cfg.text))
-      if (!text.trim()) throw new Error(tErr('emptyText'))
+      if (!text.trim()) throw instagramLimitProtectionEnabled() && automationChannel(args.automation) === 'instagram'
+        ? new BlankMessageError() : new Error(tErr('emptyText'))
       const conversationId = await resolveConversationId(args)
       const sendArgs = {
         accountId: args.automation.account_id,

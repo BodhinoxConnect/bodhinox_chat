@@ -24,7 +24,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { outboundMessagesCommitted } from '@/lib/billing/limits';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import type { Job } from '@/lib/jobs/queue';
+import { finishJob, type Job } from '@/lib/jobs/queue';
 import { loadDashboardOperations } from '@/lib/dashboard/operations';
 import { countNeedsReview } from '@/lib/needs-review/review';
 import { checkSendGuard, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
@@ -260,11 +260,12 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
   it('two workers: the second waits for the delivery lock, and even without the lock nobody gets two', async () => {
     await people(3, {});
     const id = await campaign(ids.service);
-    expect(await lockBroadcastDelivery(a.accountId, id)).toBe(true);
+    const lock = (await lockBroadcastDelivery(a.accountId, id))!;
+    expect(lock).toBeTruthy();
     await run(id);
     expect(sent).toEqual([]);
     expect((await waiting(id)).length).toBe(1);
-    await unlockBroadcastDelivery(a.accountId, id);
+    await unlockBroadcastDelivery(a.accountId, id, lock);
     const pass = () => deliverSmsBroadcast(a.accountId, id, { assertLease: () => {}, pace: async () => {} });
     reply = async () => { await new Promise((resolve) => setTimeout(resolve, 60)); return took(); };
     await at(NOON, () => Promise.all([pass(), pass()]));
@@ -545,8 +546,12 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(await row(id)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 0 });
     expect(await statuses(id)).toEqual(['pending', 'pending']);
     expect((await notices(id))[0].body).toContain('about an hour');
-    sent = []; reply = took;
     expect((await resume(id)).body).toMatchObject({ resuming: 2 });
+    // "Too many calls" once more: the resumed job has the first job's id, whose follow-up job is already done.
+    await run(id);
+    expect(await row(id)).toMatchObject({ status: 'sending' });
+    expect(await waiting(id)).toHaveLength(1);
+    sent = []; reply = took;
     await run(id);
     expect(sent.length).toBe(2);
     expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 2 });
@@ -785,6 +790,32 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect([...sent].sort()).toEqual(five.map((p) => p.phone).sort());
     expect((await states()).every((p) => p.status === 'sent' && p.generation === 1 && Date.now() - p.sent_at!.getTime() < 3_600_000)).toBe(true);
     expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 5, failed_count: 0 });
+  });
+
+  it('a campaign that sends while "Retry failed" waits ends after it; paused before it ran, Resume goes on with it', async () => {
+    await people(2);
+    const id = await campaign(ids.service);
+    const [failed] = await persons(id);
+    await q("UPDATE broadcast_recipients SET status='failed' WHERE id=$1", [failed.id]);
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+    /** Runs every waiting job of the campaign, oldest first, and closes each as the worker does. */
+    const work = async (jobs: { id: string }[]) => {
+      for (const { id: jobId } of jobs) {
+        const [job] = await q<Job>("UPDATE jobs SET status='running', attempts=1, lease_token=gen_random_uuid(), lease_until=now() + interval '90 seconds' WHERE id=$1 RETURNING *", [jobId]);
+        await at(NOON, () => handleJob(job));
+        await finishJob(job);
+      }
+    };
+    const first = await waiting(id);
+    expect((await resume(id, 'failed')).status).toBe(202);
+    await work(first);
+    expect([(await row(id)).status, sent.length]).toEqual(['sending', 1]);
+    expect(await pauseBroadcast(a.users.owner.context, id)).toBe(true);
+    await work(await waiting(id));
+    expect([(await row(id)).status, sent.length]).toEqual(['paused', 1]);
+    expect((await resume(id)).status).toBe(202);
+    for (let jobs = await waiting(id); jobs.length; jobs = await waiting(id)) await work(jobs);
+    expect([(await row(id)).status, new Set(sent).size, sent.length]).toEqual(['sent', 2, 2]);
   });
 
   it('a campaign cancelled while "Retry failed" puts people back gets nobody back', async () => {

@@ -25,7 +25,6 @@ import { can } from '@/lib/auth/permissions';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
-import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -45,7 +44,7 @@ import { promoSmsHoldUntil, promoSmsNeverOpen } from '@/lib/sms/promo-hours';
 import { contactIndianMobile, renderSms, SmsRenderError } from '@/lib/sms/render';
 import { sendSms } from '@/lib/sms/send';
 import { SMS_CATEGORIES, SMS_PROVIDER_CODES, SMS_TAGS, type SmsCategory, type SmsProvider, type SmsReasonCode, type SmsVariable } from '@/lib/sms/types';
-import { broadcastIntentKey, finalizeBroadcastStatus, MAX_THROTTLE_RETRIES, throttleDelayMs } from '@/lib/whatsapp/broadcast-core';
+import { broadcastIntentKey, MAX_THROTTLE_RETRIES, throttleDelayMs } from '@/lib/whatsapp/broadcast-core';
 import { FINAL_RECIPIENT_CODES, SMS_PROVIDER_REFUSED_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import {
   assertOwnedIds, audienceSchema, audienceSource, CAMPAIGN_LIMITS, csvSendRows, existingCampaign, missingSql, paramsSql, parseSchedule, sendableConditions,
@@ -515,7 +514,7 @@ const storedSince = (value: unknown): string | null => (typeof value === 'string
 
 /** One broadcast.dispatch job of an SMS campaign, under the delivery lock. */
 export async function runSmsBroadcastPass(accountId: string, broadcastId: string, job: { id: string; payload: Record<string, unknown> },
-  options: { assertLease: () => void; shouldStop: () => Promise<boolean>; deadline: number }): Promise<void> {
+  options: { assertLease: () => void; shouldStop: () => Promise<boolean>; deadline: number; settle: () => Promise<void> }): Promise<void> {
   // Switched off: nothing is lost, everybody not sent to yet stays pending until a member resumes.
   if (!smsCampaignsEnabled()) return pauseSmsCampaign(accountId, broadcastId, 'sms_off', null);
   if (!(await claimBroadcastStart(accountId, broadcastId))) return;
@@ -530,7 +529,7 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
     const next = pass.sent > 0 ? 1 : throttles + 1;
     // About an hour without progress. There is no next job, so it pauses and the admins are told; a member can resume it.
     if (next > MAX_THROTTLE_RETRIES) return pauseSmsCampaign(accountId, broadcastId, 'rate_limited', null);
-    await enqueueJob('broadcast.dispatch', { ...payload, throttles: next }, { tenantId: accountId, runAt: new Date(Date.now() + throttleDelayMs(next)), dedupeKey: `broadcast:${broadcastId}:throttled:${job.id}` });
+    await enqueueJob('broadcast.dispatch', { ...payload, throttles: next }, { tenantId: accountId, runAt: new Date(Date.now() + throttleDelayMs(next)), requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:throttled:${job.id}` });
     return;
   }
   // The next pass starts after this one gave the delivery lock back.
@@ -538,5 +537,5 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
     await enqueueJob('broadcast.dispatch', payload, { tenantId: accountId, runAt: new Date(Date.now() + 2_000), requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:next:${job.id}` });
     return;
   }
-  await finalizeBroadcastStatus(createAdminClient({ accountId, role: 'owner' }), broadcastId);
+  await options.settle();
 }

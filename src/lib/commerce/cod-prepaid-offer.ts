@@ -23,9 +23,9 @@ import { CANCEL_LINK_JOB, createPaymentLinkRecord, PaymentLinkError } from '@/li
 import { codToPrepaidEnabled } from '@/lib/payments/nudge-flags';
 import { workerPaymentNudgesTx } from '@/lib/payments/nudge-settings';
 import { orderDue } from '@/lib/payments/settle';
-import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseUnsent, releaseUntried, watchSend, type ActiveSendGuard } from '@/lib/send-guard/guard';
+import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseUnsent, releaseUntried, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
-import { cartSendContext, dispatchCartMessage, rejectedByProvider, windowOpen, type CartSend } from './cart-followup-jobs';
+import { cartSendContext, dispatchCartMessage, earlierUnclearTx, outcomeTx, rejectedByProvider, stopReason, windowOpen, type CartSend } from './cart-followup-jobs';
 import { minorFromDb } from './money';
 import { loadTemplate, orderReference, orderTemplateOutcome, worker } from './order-followup';
 import { isStoreOrderSource } from './store-order';
@@ -59,8 +59,12 @@ async function enqueueTx(tx: TenantTransaction, accountId: string, type: string,
 const holdTx = (tx: TenantTransaction, accountId: string, orderId: string, until: Date, jobId: string) =>
   enqueueTx(tx, accountId, COD_PREPAID_OFFER_JOB, { orderId }, `cod_prepaid:${orderId}:guard:${until.getTime()}:${jobId}`, guardWakeAt(until));
 
-/** Record the result once. An offer that did not reach the buyer also gets its link cancelled, in the same transaction. */
+/**
+ * Record the result once. An offer that did not reach the buyer also gets its link cancelled, in the same transaction. After an
+ * admin's "Send again" the buyer may have the link from the earlier, unclear send: it then stays unclear, and payable.
+ */
 async function settleOfferTx(tx: TenantTransaction, accountId: string, orderId: string, status: SettledStatus, reason: string | null, now: Date): Promise<void> {
+  [status, reason] = await outcomeTx(tx, accountId, codPrepaidOfferIntentKey(orderId), status, reason);
   const changed = await tx.$queryRaw<{ reference_id: string }[]>`
     UPDATE cod_prepaid_offers SET status=${status}, reason=${reason}, sent_at=CASE WHEN ${status}='sent' THEN ${now}::timestamptz ELSE sent_at END
     WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND (status='pending' OR (status='outcome_unknown' AND ${status}='sent'))
@@ -102,9 +106,7 @@ async function planOffer(accountId: string, orderId: string, guard: ActiveSendGu
         // "Send again" retires it (needs-review/review.ts), and every check below still applies.
         if (offer.status !== 'outcome_unknown') return { kind: 'done', code: 'already_offered' };
         if (!intent) {
-          const cleared = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM outbound_intents
-            WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${key}#reviewed:`}) LIMIT 1`;
-          if (!cleared[0]) return { kind: 'done', code: 'already_offered' };
+          if (!(await earlierUnclearTx(tx, accountId, codPrepaidOfferIntentKey(orderId)))) return { kind: 'done', code: 'already_offered' };
           await tx.$executeRaw`UPDATE cod_prepaid_offers SET status='pending', reason=NULL WHERE account_id=${accountId}::uuid AND id=${offer.id}::uuid`;
         } else if (intent.status !== 'accepted') return { kind: 'done', code: 'already_offered' };
       }
@@ -245,23 +247,18 @@ async function runOffer(accountId: string, orderId: string, meta: { jobId: strin
 
   const money = (minor: bigint) => formatMoney(minor, offer.currency);
   const [save, amount, total] = [money(offer.discount_minor), money(offer.amount_minor), money(offer.order_due_minor)];
-  let stopped = () => false;
   try {
     await dispatchCartMessage(accountId, key, {
       contactId, conversationId: plan.conversationId, template,
       text: template ? null : getT('OrderNotices')('codPrepaidOffer', { ref, save, amount, total, url: link.url }),
       // {{1}} customer name, {{2}} order, {{3}} what they save, {{4}} what they pay now, {{5}} the payment link.
       values: [plan.name, ref, save, amount, link.url],
-    }, (send) => {
-      const watched = watchSend(send);
-      stopped = watched.stopped;
-      return watched.send;
     });
   } catch (error) {
     if (reserved) {
       // The slot of the weekly limit goes back when nothing left: refused, stopped by the sender's own checks (a person took the
       // chat over, the workspace is suspended), or ended before the send was claimed. After an unclear send it stays taken.
-      await releaseUnsent(accountId, key, error, stopped());
+      await releaseUnsent(accountId, key, error);
       await releaseUntried(accountId, key);
     }
     if (error instanceof UncertainDispatchError) {
@@ -269,6 +266,11 @@ async function runOffer(accountId: string, orderId: string, meta: { jobId: strin
       await settleOffer(accountId, orderId, 'outcome_unknown', 'uncertain', now);
       if (!lastAttempt) throw error;
       return 'outcome_unknown';
+    }
+    const stop = stopReason(error);
+    if (stop) {
+      await settleOffer(accountId, orderId, 'skipped', stop, now);
+      return stop;
     }
     if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
     const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
