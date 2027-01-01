@@ -20,7 +20,7 @@ export function InstagramPhonePreview({ text, sampleName, emptyLabel, saved }: {
     <PhoneFrame channel="instagram" title={who} subtitle={t('channels.instagram')} className="mx-auto w-[280px]">
       <div className="flex max-w-[92%] items-end gap-1.5 self-start">
         <PhoneAvatar channel="instagram" initial={who} />
-        {message?.cards ? <div className="min-w-0"><IgCardsPreview cards={cardViews(message.cards)} /></div>
+        {message?.cards ? <div className="min-w-0"><IgCardsPreview cards={cardViews(message.cards)} className="[&>div]:max-w-full" /></div>
           : message ? <IgButtonsPreview text={message.text ?? ''} buttons={(message.buttons ?? []).map((b) => ({ title: b.title ?? '', link: b.type === 'web_url' }))} />
         : <p className={cn('min-w-0 rounded-[18px] px-3 py-2 text-[13px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]', PHONE_SKIN.instagram.incoming)}>
           <PersonalText text={text} sampleName={sampleName} emptyLabel={emptyLabel} />

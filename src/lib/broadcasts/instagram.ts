@@ -201,8 +201,8 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
     const again = async () => {
       const existing = await existingCampaign(tx, scope.accountId, input.clientRequestId);
       if (!existing) return null;
-      const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT total_recipients::int AS n FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${existing.id}::uuid`;
-      return { id: existing.id, recipients: n };
+      const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT total_recipients::int AS n FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${existing.id}::uuid AND channel='instagram'`;
+      return row ? { id: existing.id, recipients: row.n } : invalid('This request id belongs to another campaign');
     };
     const existing = await again();
     if (existing) return existing;

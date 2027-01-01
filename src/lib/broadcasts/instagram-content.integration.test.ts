@@ -213,6 +213,10 @@ describe.skipIf(!fixtureDatabaseUrls())('what an Instagram campaign sends, and w
     expect(answers.map((x) => x.body.recipients)).toEqual([3, 3]);
     expect(await q("SELECT run_at FROM jobs WHERE type='broadcast.dispatch' AND payload->>'broadcastId'=$1", [id])).toEqual([{ run_at: new Date(scheduledAt) }]);
     expect(await statusOf(id)).toBe('scheduled');
+    // An id that another kind of campaign has never answers with that one.
+    const foreign = randomUUID();
+    await q("INSERT INTO broadcasts(account_id,user_id,name,template_name,status,client_request_id) VALUES($1,$2,'WA','x','sent',$3)", [a, owner.userId, foreign]);
+    expect((await create({ ...body, clientRequestId: foreign })).status).toBe(400);
     // Too early: neither the due jobs nor a stray one sends.
     await work(id); await again(id);
     expect(asked).toEqual([]);

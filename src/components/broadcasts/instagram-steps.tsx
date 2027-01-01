@@ -94,7 +94,7 @@ export function InstagramMessageStep({ text, onTextChange, content, onNext, onBa
         <h2 className="text-base font-semibold text-foreground">{t(content ? 'steps.message' : 'messageTitle')}</h2>
       </div>
       {content && (
-        <SegmentedControl aria-label={t('contentLabel')} value={content.value?.type ?? 'text'}
+        <SegmentedControl wrap aria-label={t('contentLabel')} value={content.value?.type ?? 'text'}
           onValueChange={(type) => { setTouched(false); content.onChange(type === 'text' ? null : { type, id: '' }); }}
           options={[{ value: 'text', label: t('contentText') }, { value: 'template', label: t('contentSaved') }, { value: 'flow', label: t('contentFlow') }]} />
       )}
@@ -210,7 +210,7 @@ export function InstagramReviewStep({ name, onNameChange, sends, time, audience,
           {time && (
             <div className="space-y-3 rounded-xl border border-border p-4">
               <div className="flex flex-wrap items-center gap-2">
-                <SegmentedControl aria-label={tw('whenLabel')} value={time.later ? 'later' : 'now'} onValueChange={(when) => { setTooSoon(false); time.onChange({ later: when === 'later', at: time.at }); }}
+                <SegmentedControl wrap aria-label={tw('whenLabel')} value={time.later ? 'later' : 'now'} onValueChange={(when) => { setTooSoon(false); time.onChange({ later: when === 'later', at: time.at }); }}
                   options={[{ value: 'now', label: tw('whenNow') }, { value: 'later', label: tw('whenLater'), disabled: !time.allowed }]} />
                 {!time.allowed && <UpgradeBadge />}
               </div>

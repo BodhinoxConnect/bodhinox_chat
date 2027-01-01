@@ -135,6 +135,8 @@ function NewBroadcastWizard() {
   const [igSending, setIgSending] = useState(false);
   // Backlog 69: a saved message or a flow instead of the text, and a later time. Nothing of it while the server has it switched off.
   const igExtras = personalise?.instagramContent === true;
+  // Its own id: one that a WhatsApp campaign of this wizard may already have would be refused.
+  const [igRequestId] = useState(() => crypto.randomUUID());
   const [igContent, setIgContent] = useState<InstagramContentChoice | null>(null);
   const [igOptions, setIgOptions] = useState<InstagramContents | 'failed' | null>(null);
   const loadIgOptions = useCallback(() => { setIgOptions(null); void fetchInstagramContents().then(setIgOptions, () => setIgOptions('failed')); }, []);
@@ -495,7 +497,7 @@ function NewBroadcastWizard() {
     setIgSending(true);
     try {
       const id = await createInstagramCampaign({ name: name.trim(), text: igChosen ? '' : text, audience,
-        ...(igExtras ? { clientRequestId, ...(igChosen ? { content: igChosen } : {}), ...(later && igScheduled ? { scheduledAt: igScheduled.toISOString() } : {}) } : {}) });
+        ...(igExtras ? { clientRequestId: igRequestId, ...(igChosen ? { content: igChosen } : {}), ...(later && igScheduled ? { scheduledAt: igScheduled.toISOString() } : {}) } : {}) });
       await retireDraft().catch(() => undefined);
       router.push(`/broadcasts/${id}`);
     } catch (err) {
