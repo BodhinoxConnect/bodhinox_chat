@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0, logins: 1 }));
+const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0, logins: 1, further: false }));
 
+vi.mock('@/lib/meta-ads/pages', () => ({
+  listLinkedPages: async () => [{ pageId: '1', isFirst: true }, ...(h.further ? [{ pageId: '2', isFirst: false }] : [])],
+}));
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
     if (!h.signedIn) throw new (await import('@/lib/auth/errors')).UnauthorizedError();
@@ -24,7 +27,7 @@ import { GET } from './route';
 
 const get = () => GET(new Request('http://x/api/meta-ads/status'));
 
-beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0, logins: 1 }));
+beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0, logins: 1, further: false }));
 afterEach(() => vi.unstubAllEnvs());
 
 it('says not enabled, with no connection read, while the flag is off', async () => {
@@ -55,6 +58,15 @@ it('lists every login only while several are on, or there are several', async ()
   const body = await (await get()).json();
   expect(body).toMatchObject({ connection: { id: 'c1' }, connections: [{ id: 'c1' }, { id: 'c2' }] });
   expect(body).not.toHaveProperty('multiLogin');
+});
+
+it('lists the Pages only while several logins are on, or a login has further ones', async () => {
+  expect(await (await get()).json()).not.toHaveProperty('pages');
+  h.further = true;
+  expect(await (await get()).json()).toMatchObject({ pages: [{ pageId: '1' }, { pageId: '2' }] });
+  h.further = false;
+  vi.stubEnv('META_ADS_MULTI_LOGIN_ENABLED', 'true');
+  expect(await (await get()).json()).toMatchObject({ pages: [{ pageId: '1' }] });
 });
 
 it('needs a session', async () => {
