@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', USER = '22222222-2222-4222-8222-222222222222';
 const FLOW = '33333333-3333-4333-8333-333333333333';
-const h = vi.hoisted(() => ({ role: 'viewer', signedIn: true, sessions: 0, fail: false, calls: [] as unknown[] }));
+const h = vi.hoisted(() => ({ role: 'viewer', signedIn: true, sessions: 0, fail: false, calls: [] as unknown[], limits: [] as unknown[], rateOk: true }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
@@ -21,6 +21,11 @@ vi.mock('@/lib/instagram/next-posts', () => ({
   },
 }));
 
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: async (key: string, options: unknown) => { h.limits.push([key, options]); return { success: h.rateOk }; },
+  rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
+}));
+
 import { GET } from './flows/[id]/next-post/route';
 
 const get = (id = FLOW) => GET(new Request(`https://app.example.test/api/instagram/flows/${id}/next-post`), { params: Promise.resolve({ id }) });
@@ -33,7 +38,7 @@ beforeEach(() => {
   vi.stubEnv('INSTAGRAM_APP_SECRET', 'test-only-ig-secret');
   vi.stubEnv('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'test-only-verify');
   vi.stubEnv('APP_URL', 'https://app.example.test');
-  Object.assign(h, { role: 'viewer', signedIn: true, sessions: 0, fail: false, calls: [] });
+  Object.assign(h, { role: 'viewer', signedIn: true, sessions: 0, fail: false, calls: [], limits: [], rateOk: true });
 });
 
 it.each(['IG_COMMENT_SELLING_ENABLED', 'INSTAGRAM_ENABLED'])('answers 503 before the session while %s is off', async (name) => {
@@ -52,6 +57,16 @@ it('needs a session, and answers a flow that is not there with 404', async () =>
   h.signedIn = true;
   h.fail = true;
   expect((await get('not-a-uuid')).status).toBe(404);
+});
+
+it('is limited per user, before any flow is read or Meta is asked', async () => {
+  h.rateOk = false;
+  expect((await get()).status).toBe(429);
+  expect(h.limits).toEqual([[`instagram:nextPost:${USER}`, { limit: 30, windowMs: 60_000 }]]);
+  expect(h.calls).toEqual([]);
+  h.signedIn = false;
+  expect((await get()).status).toBe(401);
+  expect(h.limits).toHaveLength(1);
 });
 
 it('answers with the places in line only, private and uncached', async () => {
