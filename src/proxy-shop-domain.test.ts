@@ -221,6 +221,12 @@ describe('on the own address of tracked links (backlog 87)', () => {
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
 
+  it('is an unknown name while only the shop switch is on', async () => {
+    vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', '');
+    for (const path of [LINK, '/c/ABC2345']) expect((await open(LINKS, path)).status, path).toBe(404);
+    expect(mocks.links).not.toHaveBeenCalled();
+  });
+
   it('leaves the app and the shops as they are', async () => {
     expect((await open(APP, LINK)).status).toBe(200);
     expect((await open(SHOP, LINK)).status).toBe(404);

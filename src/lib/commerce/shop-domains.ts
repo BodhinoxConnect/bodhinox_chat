@@ -159,15 +159,19 @@ async function lookFor(hostname: string, token: string, resolve: ResolveTxt): Pr
 }
 
 export type ResolveHost = (name: string) => Promise<string[]>;
-const resolveHost: ResolveHost = (name) => new Resolver({ timeout: 5_000, tries: 2 }).resolve4(name);
+/** The DNS said for certain that there is no such record. */
+const noRecord = (error: unknown): boolean => ['ENOTFOUND', 'ENODATA'].includes((error as { code?: string } | null)?.code ?? '');
+const resolveHost: ResolveHost = async (name) => {
+  const resolver = new Resolver({ timeout: 5_000, tries: 2 });
+  return resolver.resolve4(name).catch((error) => { if (noRecord(error)) return resolver.resolve6(name); throw error; });
+};
 
 /** The address itself is definitely gone from the DNS (backlog 87). No answer proves nothing, as in lookFor. */
 async function leadsNowhere(hostname: string, resolve: ResolveHost): Promise<boolean> {
   try {
     return (await resolve(hostname)).length === 0;
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    return code === 'ENOTFOUND' || code === 'ENODATA';
+    return noRecord(error);
   }
 }
 

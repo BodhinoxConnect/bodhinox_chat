@@ -27,7 +27,9 @@ const APIS = { shop: "/api/commerce/shop-domain", links: "/api/link-domain" } as
 const LINK_TEXTS = new Set(["title", "hint", "addressHint", "status.active", "status.stopped", "checkError.taken",
   "stoppedNotFound", "recordMissing", "recordsHint", "removeBody"]);
 
-export function ShopDomainCard({ canEdit, locked = false, purpose = "shop" }: { canEdit: boolean; locked?: boolean; purpose?: DomainPurpose }) {
+export function ShopDomainCard({ canEdit, locked = false, purpose = "shop", initial = null }: {
+  canEdit: boolean; locked?: boolean; purpose?: DomainPurpose; /** Shown until the first answer. */ initial?: ShopDomainReply | null;
+}) {
   const links = purpose === "links";
   const API = APIS[purpose];
   const words = useTranslations("Commerce.storeSite.domain");
@@ -35,7 +37,7 @@ export function ShopDomainCard({ canEdit, locked = false, purpose = "shop" }: { 
     words((links && LINK_TEXTS.has(key) ? `links.${key}` : key) as never, values as never)) as (key: string, values?: Record<string, string>) => string;
   const te = useTranslations("Commerce.settings.errors");
   const format = useFormatter();
-  const [data, setData] = useState<ShopDomainReply | null>(null);
+  const [data, setData] = useState<ShopDomainReply | null>(initial);
   const [hostname, setHostname] = useState("");
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);

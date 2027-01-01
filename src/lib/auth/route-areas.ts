@@ -124,6 +124,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['conversations', 'chats'],
   ['quick-replies', 'chats'],
   ['chat-links', 'chats'],
+  ['link-domain', 'chats'],
   ['chat-exports', 'chats'],
   ['needs-review', 'chats'],
   ['contacts', 'contacts'],
