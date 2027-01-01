@@ -112,7 +112,7 @@ export function ProductPickForm({ view, draft, options, canEdit, busy, onChange,
           <Checkbox id="pp-enabled" checked={draft.enabled} disabled={!canEdit} onCheckedChange={(v) => set({ enabled: v === true })} />
           <Label htmlFor="pp-enabled" className="text-sm font-medium">{t("enabled")}</Label>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-end gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="pp-days">{t("gapDays", { min: LIMITS.gapMin, max: LIMITS.gapMax })}</Label>
             <Input id="pp-days" inputMode="numeric" value={draft.days} disabled={!canEdit} onChange={(e) => set({ days: e.target.value })} />

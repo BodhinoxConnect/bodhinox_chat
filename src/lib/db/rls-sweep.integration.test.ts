@@ -530,8 +530,9 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced, has_any_column_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
         has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
           OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes
-      FROM pg_class c WHERE c.oid = ANY(ARRAY['contact_nudges','shop_product_views']::regclass[]) ORDER BY 1`);
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['contact_nudges','shop_product_pairs','shop_product_views']::regclass[]) ORDER BY 1`);
     expect(rows).toEqual([{ name: "contact_nudges", forced: true, app_reads: true, app_writes: false },
+      { name: "shop_product_pairs", forced: true, app_reads: true, app_writes: false },
       { name: "shop_product_views", forced: true, app_reads: false, app_writes: false }]);
   });
 
