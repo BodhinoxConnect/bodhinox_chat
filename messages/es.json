@@ -24860,7 +24860,7 @@
           "INITIATED_CHECKOUT": "Iniciar el pago"
         },
         "help": "Meta muestra el anuncio a personas con probabilidad de hacer esto en tu sitio web. Tu sitio web ya debe enviar este evento al píxel.",
-        "notPurchase": "Los informes y las reglas automáticas de Bodhinox cuentan compras, no este evento.",
+        "notPurchase": "Los informes de Bodhinox cuentan compras, no este evento. Una regla automática sobre el coste por resultado solo te avisa de este anuncio y nunca lo pausa.",
         "none": "Esta cuenta publicitaria no tiene ningún píxel de Meta, así que Meta no puede ver las ventas de tu sitio web. Elige Visitas o añade primero un píxel en el Administrador de eventos de Meta.",
         "quiet": "Este píxel no ha recibido eventos en los últimos 7 días, así que Meta quizá no encuentre compradores. Revísalo en el Administrador de eventos de Meta o elige Visitas."
       }

@@ -24860,7 +24860,7 @@
           "INITIATED_CHECKOUT": "Start checkout"
         },
         "help": "Meta shows the ad to people likely to do this on your website. Your website must already send this event to the pixel.",
-        "notPurchase": "Reports and automatic rules in Bodhinox count purchases, not this event.",
+        "notPurchase": "Reports in Bodhinox count purchases, not this event. An automatic rule on cost per result only alerts you about this ad and never pauses it.",
         "none": "This ad account has no Meta pixel, so Meta cannot see sales on your website. Choose Visits, or first add a pixel in Meta Events Manager.",
         "quiet": "This pixel has received no events in the last 7 days, so Meta may not find buyers. Check it in Meta Events Manager, or choose Visits."
       }

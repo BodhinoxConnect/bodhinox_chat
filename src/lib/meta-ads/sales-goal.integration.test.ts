@@ -27,6 +27,7 @@ import {
 } from './create';
 import { adSetForm, type AdSetInput } from './graph';
 import { getAdManageView } from './manage';
+import { createAdRule, deleteAdRule, handleAdRulesJob, listAdRules } from './rules';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -213,6 +214,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads aimed at sales on Postg
     }
     expect(await getAdDraftSetup(asA, made.id)).toMatchObject({ kind: 'website', sales: { pixelId: ID.pixel, event: 'ADD_TO_CART' } });
     expect((await listAdDrafts(asA)).find((d) => d.id === made.id)).toMatchObject({ kind: 'website', sales: { event: 'ADD_TO_CART' } });
+  });
+
+  it('a cost per result rule only alerts about an ad for another event than a purchase, at every level', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const names = new Map<string, string>();
+    // 'Shop' was made in Ads Manager: no draft says what it counts, so it stays as before.
+    for (const name of ['ADD_TO_CART', 'INITIATED_CHECKOUT', 'PURCHASE', 'Shop']) {
+      const made = name === 'Shop' ? null : await makeAd({ sales: { ...SALES, event: name } });
+      // A variant shares the ad set: still one ad set, one answer.
+      if (name === 'ADD_TO_CART') await requestAdVariant(asA, variantOf(made!.id));
+      const draft = made ? await row(made.id) : { campaign_id: nextId(), adset_id: nextId() };
+      for (const [level, id] of [['campaign', draft.campaign_id], ['adset', draft.adset_id], ['ad', nextId()]]) {
+        names.set(id, name);
+        await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, adset_id, name, status, effective_status, optimization_goal)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, 'ACTIVE', 'ACTIVE', $8 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, draft.campaign_id, level === 'campaign' ? null : draft.adset_id, name, level === 'adset' ? 'OFFSITE_CONVERSIONS' : null]);
+        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks)
+          SELECT $1, id, $2, $3, $4, $5, $6, 'OUTCOME_SALES', $7::date, 600, 'INR', 10000, 200, 90 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, draft.campaign_id, name, day]);
+      }
+    }
+    for (const level of ['campaign', 'adset', 'ad'] as const) {
+      const rule = await createAdRule(asA, { name: `Cost ${level}`, level, metric: 'cost_per_result', operator: 'gt', threshold: 100, windowDays: 1, minSpend: 500, action: 'pause' });
+      await handleAdRulesJob(accountA);
+      const acted = (await listAdRules(asA)).actions.filter((a) => a.ruleId === rule.id);
+      expect(acted.map((a) => [names.get(a.objectId), a.outcome]).sort(), level).toEqual([
+        ['ADD_TO_CART', 'notified'], ['INITIATED_CHECKOUT', 'notified'], ['PURCHASE', 'queued'], ['Shop', 'queued']]);
+      await deleteAdRule(asA, rule.id);
+    }
+    const paused = (await owner.query("SELECT object_id FROM meta_ad_changes WHERE account_id=$1 AND to_value='PAUSED'", [accountA])).rows.map((r) => names.get(r.object_id));
+    expect([...new Set(paused)].sort()).toEqual(['PURCHASE', 'Shop']);
   });
 
   describe('code from before (an older worker or a rollback)', () => {

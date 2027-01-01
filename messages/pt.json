@@ -24860,7 +24860,7 @@
           "INITIATED_CHECKOUT": "Iniciar finalização da compra"
         },
         "help": "A Meta mostra o anúncio a pessoas com probabilidade de fazer isso no seu site. Seu site já precisa enviar este evento ao pixel.",
-        "notPurchase": "Os relatórios e as regras automáticas do Bodhinox contam compras, não este evento.",
+        "notPurchase": "Os relatórios do Bodhinox contam compras, não este evento. Uma regra automática de custo por resultado apenas avisa você sobre este anúncio e nunca o pausa.",
         "none": "Esta conta de anúncios não tem um pixel da Meta, então a Meta não consegue ver as vendas no seu site. Escolha Visitas ou adicione primeiro um pixel no Gerenciador de Eventos da Meta.",
         "quiet": "Este pixel não recebeu eventos nos últimos 7 dias, então a Meta talvez não encontre compradores. Verifique-o no Gerenciador de Eventos da Meta ou escolha Visitas."
       }
