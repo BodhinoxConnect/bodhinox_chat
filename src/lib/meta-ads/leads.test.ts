@@ -138,7 +138,7 @@ describe('handlePageWebhookJob', () => {
     enable();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     h.queryRaw.mockImplementation(async (sql: string, values: unknown[]) => {
-      if (sql.includes('crm_resolve_page_account')) return values[0] === '111' ? [{ account_id: ACCOUNT, connection_id: CONNECTION }] : [];
+      if (sql.includes('crm_resolve_lead_page')) return values[0] === '111' ? [{ account_id: ACCOUNT, connection_id: CONNECTION }] : [];
       if (sql.includes('INSERT INTO meta_leads')) return [{ id: 'lead-row' }];
       return [];
     });
@@ -158,7 +158,7 @@ describe('handlePageWebhookJob', () => {
   it('does not queue a second fetch for a duplicate delivery', async () => {
     enable();
     h.queryRaw.mockImplementation(async (sql: string) =>
-      sql.includes('crm_resolve_page_account') ? [{ account_id: ACCOUNT, connection_id: CONNECTION }] : []);
+      sql.includes('crm_resolve_lead_page') ? [{ account_id: ACCOUNT, connection_id: CONNECTION }] : []);
     await handlePageWebhookJob(webhook([leadgen({ leadgen_id: '999', page_id: '111' })]));
     expect(h.executeRaw).not.toHaveBeenCalled();
   });

@@ -2747,6 +2747,7 @@ model meta_lead_forms {
   questions Json @db.JsonB @default("[]")
   synced_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  page_id String?
   @@unique([account_id, form_id])
   @@unique([account_id, id])
 }
@@ -4993,6 +4994,23 @@ model meta_ad_accounts {
   insights_synced_at DateTime? @db.Timestamptz(6)
   last_error_code String?
   @@id([account_id, ad_account_id])
+}
+
+/// Several logins (20270501200000, backlog 62): further Facebook Pages of a login, each with its own token (worker only). The first stays in meta_ad_connections.
+model meta_ad_pages {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  page_id String @unique(map: "meta_ad_pages_page_key")
+  page_name String?
+  page_token_enc String
+  lead_country_code String?
+  subscribed_at DateTime? @db.Timestamptz(6)
+  leads_synced_at DateTime? @db.Timestamptz(6)
+  last_error_code String?
+  added_by String? @db.Uuid
+  added_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, connection_id], map: "meta_ad_pages_connection")
 }
 
 /// Ads reporting (20261124000000): daily campaign figures by placement platform.

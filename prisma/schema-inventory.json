@@ -10534,6 +10534,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "page_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "page_id text"
       }
     ],
     "meta_leads": [
@@ -21754,6 +21762,112 @@
         "default": null,
         "reference": null,
         "definition": "last_error_code text CHECK (last_error_code ~ '^[0-9:]{0,32}$')"
+      }
+    ],
+    "meta_ad_pages": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid"
+      },
+      {
+        "name": "connection_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "meta_ad_connections",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "connection_id uuid NOT NULL"
+      },
+      {
+        "name": "page_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "page_id text NOT NULL CHECK (page_id ~ '^\\d{1,32}$')"
+      },
+      {
+        "name": "page_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "page_name text CHECK (char_length(page_name) <= 500)"
+      },
+      {
+        "name": "page_token_enc",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "page_token_enc text NOT NULL CHECK (char_length(page_token_enc) BETWEEN 1 AND 8192)"
+      },
+      {
+        "name": "lead_country_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lead_country_code text CHECK (lead_country_code ~ '^[1-9][0-9]{0,2}$')"
+      },
+      {
+        "name": "subscribed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "subscribed_at timestamptz"
+      },
+      {
+        "name": "leads_synced_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "leads_synced_at timestamptz"
+      },
+      {
+        "name": "last_error_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_error_code text CHECK (last_error_code ~ '^[0-9:]{0,32}$')"
+      },
+      {
+        "name": "added_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "added_by uuid"
+      },
+      {
+        "name": "added_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "added_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
     "meta_ad_insight_platforms": [

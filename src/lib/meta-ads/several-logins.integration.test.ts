@@ -9,11 +9,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const seed = String(Date.now()).slice(-8);
 const X = { adAccount: `81${seed}`, page: `82${seed}`, campaign: `83${seed}`, ad: `84${seed}`, lead: `85${seed}` };
 const Y = { adAccount: `91${seed}`, page: `92${seed}`, campaign: `93${seed}`, ad: `94${seed}`, lead: `95${seed}` };
-const Z = { adAccount: `71${seed}`, page: `72${seed}` }, extra = `73${seed}`;
+const Z = { adAccount: `71${seed}`, page: `72${seed}` }, extra = `73${seed}`, P = { page: `74${seed}`, lead: `75${seed}` };
 /** What each Facebook user sees at Meta, by the first part of its token. */
 const USERS: Record<string, { id: string; adAccounts: string[]; pages: string[] }> = {
   first: { id: '5001', adAccounts: [X.adAccount], pages: [X.page] },
-  second: { id: '5002', adAccounts: [Y.adAccount, X.adAccount, extra], pages: [Y.page] },
+  second: { id: '5002', adAccounts: [Y.adAccount, X.adAccount, extra], pages: [Y.page, P.page, X.page] },
   third: { id: '5003', adAccounts: [Z.adAccount, X.adAccount], pages: [Z.page, Y.page] },
   stripped: { id: '5001', adAccounts: [X.adAccount], pages: [] },
 };
@@ -44,7 +44,9 @@ vi.mock('./graph', async (original) => {
       objective: null, dailyBudgetMinor: 1000, lifetimeBudgetMinor: null, startTime: null, endTime: null }))),
     listCampaigns: call('campaigns', () => []), getInsights: call('insights', () => []), getPlatformInsights: call('platforms', () => []),
     getReach: call('reach', () => []),
-    listLeadForms: call('forms', () => []),
+    listLeadForms: call('forms', (page) => [{ id: `6${page}`, name: 'Form', status: 'ACTIVE', questions: [] }]),
+    listFormLeads: call('form leads', () => ({ leads: [], nextCursor: null })), createLeadForm: call('new form', () => ({ id: `76${seed}` })),
+    searchTargeting: vi.fn(async (_type: string, _q: string, token: string) => { calls.list.push(['targeting', '', token]); return []; }),
     getLead: call('lead', (id) => ({ id, createdTime: null, formId: null, adId: null, adName: null, adsetId: null, campaignId: null, campaignName: null, fieldData: [] })),
     postCapiEvents: call('capi', () => undefined),
   };
@@ -53,16 +55,17 @@ vi.mock('./graph', async (original) => {
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { releasePageFor } from '@/lib/meta/page-subscription';
+import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { addAdAccount, listAvailableAdAccounts, listLinkedAdAccounts, removeAdAccount, setPrimaryAdAccountTx } from './accounts';
 import { handleCapiEventJob } from './capi';
 import {
   disconnect, finishConnection, listChoices, listConnections, loadActiveConnectionTx, MetaAdsError, startConnection, updateCapiSettings, type MetaAdsActor,
 } from './connection';
-import { duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, uploadImageForAd } from './create';
+import { createPageLeadForm, listAdPages, searchAdTargeting, duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, uploadImageForAd } from './create';
 import { handleInsightsSyncJob } from './insights';
-import { handleLeadgenFetchJob, handleLeadsSyncJob } from './leads';
+import { handleLeadgenFetchJob, handleLeadsSyncJob, handlePageWebhookJob, listLeadFormOptions } from './leads';
 import { handleAdChangeJob, handleAdObjectsSyncJob, requestAdChange, setBudgetCap } from './manage';
+import { addPage, listAvailablePages, listLinkedPages, removePage } from './pages';
 import { getStoredAdPreview } from './reports';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -118,6 +121,10 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     calls.expired = '';
     process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
     vi.mocked(releasePageFor).mockClear();
+    vi.mocked(subscribePageFor).mockClear();
+    await q('DELETE FROM meta_lead_forms WHERE account_id=$1', [accountA]);
+    await q('DELETE FROM meta_ad_accounts WHERE account_id=$1', [accountB]);
+    await q('DELETE FROM meta_ad_connections WHERE account_id=$1', [accountB]);
     for (const table of ['capi_events', 'meta_leads', 'meta_ad_changes', 'meta_ad_drafts', 'meta_ad_objects', 'meta_ad_accounts', 'meta_ad_connections'])
       await q(`DELETE FROM ${table} WHERE account_id=$1`, [accountA]);
     first = await login(X, 'first', true);
@@ -178,7 +185,7 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     await handleAdObjectsSyncJob(accountA);
     await handleInsightsSyncJob(accountA, {});
     await handleLeadsSyncJob(accountA, {});
-    for (const [, target, token] of calls.list) expect([target, token.split('-')[0]]).toEqual([target, [X.adAccount, X.page].includes(target) ? 'first' : 'second']);
+    for (const [, target, token] of calls.list) expect([target, token.split('-')[0]]).toEqual([target, [X.adAccount, X.page, `6${X.page}`].includes(target) ? 'first' : 'second']);
     expect(used()).toEqual(['first-page', 'first-user', 'second-page', 'second-user']);
     expect(await q("SELECT object_id, connection_id::text AS id FROM meta_ad_objects WHERE account_id=$1 ORDER BY object_id", [accountA]))
       .toEqual([{ object_id: X.campaign, id: first }, { object_id: Y.campaign, id: second }]);
@@ -292,6 +299,132 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect(await primary()).toEqual([Y.adAccount]);
     expect((await worker((tx) => loadActiveConnectionTx(tx, accountA, 'first')))?.id).toBe(second);
     expect(await q('SELECT user_token_enc, page_token_enc, meta_user_id FROM meta_ad_connections WHERE id=$1', [first])).toEqual([{ user_token_enc: '', page_token_enc: '', meta_user_id: null }]);
+  });
+
+  const hook = (pageId: string, lead: string) => ({ object: 'page', entry: [{ id: pageId, changes: [{ field: 'leadgen', value: { page_id: pageId, leadgen_id: lead } }] }] });
+  const uses = async (page: string, ending: string | null = null) => (await q('SELECT u FROM crm_page_subscription_uses($1,$2) u', [page, ending])).map((r) => r.u);
+  const ownerOf = async (page: string) => (await q('SELECT crm_page_owner_account($1)::text AS id', [page]))[0].id;
+
+  it('a further Page of a login brings its leads to this workspace, each read with its own Page token', async () => {
+    expect((await listAvailablePages(asA, second)).map((p) => p.id)).toEqual([P.page]);
+    expect((await addPage(asA, P.page, second)).map((p) => [p.pageId, p.connectionId, p.isFirst, p.subscribed]))
+      .toEqual([[X.page, first, true, false], [Y.page, second, true, false], [P.page, second, false, true]]);
+    expect(vi.mocked(subscribePageFor).mock.calls.map(([account, page, use]) => [account, page, use])).toEqual([[accountA, { pageId: P.page, pageToken: 'second-new-page' }, 'leads']]);
+    expect(JSON.stringify(await listLinkedPages(asA))).not.toMatch(/token|-page/);
+    expect(await listLinkedPages(asB)).toEqual([]);
+    await handlePageWebhookJob(hook(P.page, P.lead));
+    await handleLeadgenFetchJob(accountA, { leadgenId: P.lead });
+    expect(calls.list).toEqual([['lead', P.lead, 'second-new-page']]);
+    expect(await q('SELECT account_id::text AS a, connection_id::text AS c, page_id, status FROM meta_leads WHERE leadgen_id=$1', [P.lead])).toEqual([{ a: accountA, c: second, page_id: P.page, status: 'fetched' }]);
+    calls.list.length = 0;
+    await handleLeadsSyncJob(accountA, {});
+    expect(calls.list.filter(([what]) => what === 'forms')).toEqual([['forms', X.page, 'first-page'], ['forms', Y.page, 'second-page'], ['forms', P.page, 'second-new-page']]);
+    expect((await listLeadFormOptions(asA)).find((f) => f.id === `6${P.page}`)).toMatchObject({ pageId: P.page });
+    // Code from before asks the old function: it drops the lead instead of reading it with the first Page's token.
+    expect(await q('SELECT * FROM crm_resolve_page_account($1)', [P.page])).toEqual([]);
+  });
+
+  it('a dead token of a further Page stops that Page only, and a continuation goes on with its Page', async () => {
+    await addPage(asA, P.page, second);
+    calls.expired = 'second-new-page';
+    await handleLeadsSyncJob(accountA, {});
+    expect((await rows()).map((r) => r.status)).toEqual(['active', 'active']);
+    expect((await listLinkedPages(asA)).map((p) => p.lastErrorCode)).toEqual([null, null, '190']);
+    calls.expired = ''; calls.list.length = 0;
+    await handleLeadsSyncJob(accountA, { connectionId: second, since: 1, formId: `6${P.page}`, after: null, pageId: P.page });
+    expect(used()).toEqual(['second-new-page']);
+  });
+
+  it('a Page belongs to one login of one workspace, whichever came first and also at the same moment', async () => {
+    expect(await failure(addPage(asA, X.page, second))).toBe('page_in_use');
+    expect(await failure(addPage(asA, Z.page, second))).toBe('invalid_choice');
+    await addPage(asA, P.page, second);
+    expect(await ownerOf(P.page)).toBe(accountA);
+    USERS.second.adAccounts.push(Z.adAccount);
+    try {
+      await startConnection(asB, 'second');
+      expect(await failure(finishConnection(asB, { adAccountId: Z.adAccount, pageId: P.page }))).toBe('page_in_use');
+      await removePage(asA, P.page);
+      const both = await Promise.all([failure(addPage(asA, P.page, second)), failure(finishConnection(asB, { adAccountId: Z.adAccount, pageId: P.page }))]);
+      expect(both.sort()).toEqual(['page_in_use', 'resolved']);
+      // The other order: the other workspace holds it as its first Page.
+      await q('DELETE FROM meta_ad_pages WHERE account_id=$1', [accountA]);
+      if ((await listConnections(asB))[0].status === 'pending') await finishConnection(asB, { adAccountId: Z.adAccount, pageId: P.page });
+      expect(await failure(addPage(asA, P.page, second))).toBe('page_in_use');
+      await handlePageWebhookJob(hook(P.page, P.lead));
+      expect(await q('SELECT account_id::text AS a FROM meta_leads WHERE leadgen_id=$1', [P.lead])).toEqual([{ a: accountB }]);
+    } finally {
+      USERS.second.adAccounts.pop();
+      await q('DELETE FROM meta_leads WHERE account_id=$1', [accountB]);
+    }
+  });
+
+  it('removing a Page or ending a login gives up only its own webhooks', async () => {
+    await addPage(asA, P.page, second);
+    const [{ id: row }] = await q('SELECT id::text AS id FROM meta_ad_pages WHERE page_id=$1', [P.page]);
+    expect([await uses(P.page), await uses(P.page, row), await uses(P.page, second), await uses(Y.page, row)]).toEqual([['leads'], [], [], ['leads']]);
+    expect(await removePage(asB, P.page)).toEqual([]);
+    expect(releasePageFor).not.toHaveBeenCalled();
+    expect(await failure(removePage(asA, Y.page))).toBe('invalid_choice');
+    expect((await removePage(asA, P.page)).map((p) => p.pageId)).toEqual([X.page, Y.page]);
+    expect(vi.mocked(releasePageFor).mock.calls.map(([, page, , ending]) => [page, ending])).toEqual([[{ pageId: P.page, pageToken: 'second-new-page' }, row]]);
+    await handlePageWebhookJob(hook(P.page, P.lead));
+    expect(await q('SELECT 1 FROM meta_leads WHERE leadgen_id=$1', [P.lead])).toEqual([]);
+
+    await addPage(asA, P.page, second);
+    vi.mocked(releasePageFor).mockClear();
+    await disconnect(asA, first);
+    expect(releasePageFor).not.toHaveBeenCalled();
+    expect((await listLinkedPages(asA)).map((p) => p.pageId)).toEqual([Y.page, P.page]);
+    await disconnect(asA, second);
+    expect(vi.mocked(releasePageFor).mock.calls.map(([, page]) => page.pageId)).toEqual([P.page]);
+    expect(await q('SELECT 1 FROM meta_ad_pages WHERE account_id=$1', [accountA])).toEqual([]);
+    expect(await ownerOf(P.page)).toBeNull();
+  });
+
+  it('code from before that ends a login leaves no Page and no token behind', async () => {
+    await addPage(asA, P.page, second);
+    await worker((tx) => tx.$executeRaw`UPDATE meta_ad_connections SET status='disconnected' WHERE account_id=${accountA}::uuid AND id=${second}::uuid`);
+    expect(await q('SELECT 1 FROM meta_ad_pages WHERE page_id=$1', [P.page])).toEqual([]);
+  });
+
+  it('signing in again renews the tokens of its further Pages too', async () => {
+    await addPage(asA, P.page, second);
+    await q("UPDATE meta_ad_pages SET page_token_enc=$2, last_error_code='190' WHERE page_id=$1", [P.page, encrypt('old')]);
+    await startConnection(asA, 'second');
+    expect((await worker((tx) => loadActiveConnectionTx(tx, accountA, { connectionId: second }, P.page)))?.pageToken).toBe('second-new-page');
+    expect((await listLinkedPages(asA)).find((p) => p.pageId === P.page)).toMatchObject({ lastErrorCode: null, subscribed: true });
+  });
+
+  it('ads, forms and targeting take the login and Page that was chosen', async () => {
+    await addPage(asA, P.page, second);
+    expect(await listAdPages(asA, Y.adAccount)).toMatchObject([{ id: Y.page, connected: true, first: true }, { id: P.page, connected: true }, { id: X.page, connected: false }]);
+    expect(await listAdPages(asA, X.adAccount)).toEqual([{ id: X.page, name: X.page, connected: true }]);
+    await handleLeadsSyncJob(accountA, {});
+    calls.list.length = 0;
+    const leadAd = (page: string | null, form: string) => requestAdCreate(asA, { ...input(Y.adAccount), kind: 'lead_form', leadFormId: form, pageId: page });
+    expect(await failure(leadAd(P.page, `6${Y.page}`))).toBe('invalid_choice');
+    expect(await failure(leadAd(null, `6${P.page}`))).toBe('invalid_choice');
+    expect(await failure(leadAd(X.page, `6${X.page}`))).toBe('invalid_choice');
+    const draft = await leadAd(P.page, `6${P.page}`);
+    expect(await q('SELECT page_id, connection_id::text AS c FROM meta_ad_drafts WHERE id=$1', [draft.id])).toEqual([{ page_id: P.page, c: second }]);
+    const form = { name: 'New', questions: ['PHONE'], customQuestions: [] } as never;
+    await createPageLeadForm(asA, form, { adAccountId: Y.adAccount, pageId: P.page });
+    expect(calls.list.filter(([what]) => what === 'new form')).toEqual([['new form', P.page, 'second-new-page']]);
+    expect(await failure(createPageLeadForm(asA, form, { adAccountId: X.adAccount, pageId: P.page }))).toBe('not_connected');
+    calls.list.length = 0;
+    await searchAdTargeting(asA, 'interest', 'shoes', Y.adAccount);
+    expect(used()).toEqual(['second-user']);
+  });
+
+  it('adding a Page needs an admin and the switch; removing works without it', async () => {
+    expect(await failure(addPage({ ...asA, role: 'agent' }, P.page, second))).toBe('forbidden');
+    expect(await failure(addPage(asA, P.page))).toBe('invalid_request');
+    await addPage(asA, P.page, second);
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = '';
+    expect(await failure(addPage(asA, P.page, second))).toBe('invalid_request');
+    expect(await failure(removePage({ ...asA, role: 'agent' }, P.page))).toBe('forbidden');
+    expect((await removePage(asA, P.page)).map((p) => p.pageId)).toEqual([X.page, Y.page]);
   });
 
   it('settings and ad accounts are for the named login', async () => {

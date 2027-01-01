@@ -23,7 +23,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
 import { adAccountCurrencyTx } from './accounts';
 import { holdsAdAccountSql, loadActiveConnectionTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
 import { exceedsCap, windowRange } from './run-times';
@@ -502,6 +502,12 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
     if (!moneyMatchesMeta(account.currency)) throw new MetaAdsError('currency_not_supported');
+    // A form works only on its own Page: refused here, before a campaign exists at Meta.
+    if (input.leadFormId && (pageId || metaAdsMultiLoginEnabled())) {
+      const [form] = await tx.$queryRaw<{ page_id: string | null }[]>`SELECT page_id FROM meta_lead_forms
+        WHERE account_id=${actor.accountId}::uuid AND form_id=${input.leadFormId}`;
+      if (form?.page_id && form.page_id !== (pageId ?? conn.page_id)) throw new MetaAdsError('invalid_choice');
+    }
     const start = new Date(input.startTime);
     const refusal = budgetRefusal(conn.max_daily_budget_minor, {
       daily_budget_minor: input.dailyBudgetMinor === null ? null : BigInt(input.dailyBudgetMinor),
@@ -952,13 +958,13 @@ export async function uploadImageForAd(actor: MetaAdsActor, adAccountId: string,
 /**
  * Meta's targeting search for the Create ad dialog (admin): interests,
  * cities/regions or languages matching `query`. A read with the stored login;
- * the token never reaches the browser.
+ * the token never reaches the browser. The login is the one of the ad account; none given: the first.
  */
-export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSearchType, query: string): Promise<TargetingOption[]> {
+export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSearchType, query: string, adAccountId: string | null = null): Promise<TargetingOption[]> {
   requireCreator(actor);
   const q = query.trim().slice(0, 100);
   if (q.length < 2) return [];
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, 'first'), actor.userId);
+  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, adAccountId ? { adAccountId } : 'first'), actor.userId);
   if (!conn?.userToken) throw new MetaAdsError('not_connected');
   try {
     return await searchTargeting(type, q, conn.userToken);
@@ -1123,14 +1129,20 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
 // ---------------------------------------------------------------------------
 // Facebook Pages (admin)
 
-/** The Facebook Pages the login of this ad account (none given: the first login) manages (ids and names only, never Page tokens). */
-export async function listAdPages(actor: MetaAdsActor, adAccountId: string | null = null): Promise<{ id: string; name: string | null; connected: boolean }[]> {
+/** The Facebook Pages the login of this ad account (none given: the first login) manages (ids and names only, never Page tokens).
+ * `connected`: its leads reach this workspace. `first`, only when the login has further Pages: the one an ad without a choice runs from. */
+export async function listAdPages(actor: MetaAdsActor, adAccountId: string | null = null): Promise<{ id: string; name: string | null; connected: boolean; first?: true }[]> {
   requireCreator(actor);
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, adAccountId ? { adAccountId } : 'first'), actor.userId);
+  const { conn, further } = await worker(actor.accountId, async (tx) => {
+    const login = await loadActiveConnectionTx(tx, actor.accountId, adAccountId ? { adAccountId } : 'first');
+    return { conn: login, further: !login ? [] : (await tx.$queryRaw<{ page_id: string }[]>`SELECT page_id FROM meta_ad_pages
+      WHERE account_id=${actor.accountId}::uuid AND connection_id=${login.id}::uuid`).map((r) => r.page_id) };
+  }, actor.userId);
   if (!conn?.userToken) throw new MetaAdsError('not_connected');
   try {
     const pages = await listPages(conn.userToken);
-    return pages.map((p) => ({ id: p.id, name: p.name, connected: p.id === conn.pageId }));
+    return pages.map((p) => ({ id: p.id, name: p.name, connected: p.id === conn.pageId || further.includes(p.id),
+      ...(further.length && p.id === conn.pageId ? { first: true as const } : {}) }));
   } catch (error) {
     console.error('[meta-ads] page list failed', metaErrorCode(error) ?? (error instanceof Error ? error.name : 'unknown'));
     if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');
@@ -1153,13 +1165,13 @@ export async function listPixelsForAd(actor: MetaAdsActor, adAccountId: string):
   }
 }
 
-/** A Page other than the connected one: one the login manages, and only for kinds that do not need the connected Page. */
+/** A Page other than the login's first one: one the login manages, and a connected one for the kinds that need that. */
 async function checkedPage(actor: MetaAdsActor, adAccountId: string, pageId: string, kind: AdKind): Promise<string | null> {
   const pages = await listAdPages(actor, adAccountId);
   const page = pages.find((p) => p.id === pageId);
   if (!page) throw new MetaAdsError('invalid_choice');
-  if (page.connected) return null;
-  if (CONNECTED_PAGE_KINDS.includes(kind)) throw new MetaAdsError('invalid_choice');
+  if (page.first || (page.connected && !pages.some((p) => p.first))) return null;
+  if (!page.connected && CONNECTED_PAGE_KINDS.includes(kind)) throw new MetaAdsError('invalid_choice');
   return page.id;
 }
 
@@ -1210,13 +1222,14 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
 }
 
 /**
- * Makes a Meta instant form on the connected Page. Names are unique per Page
+ * Makes a Meta instant form on a connected Page: the chosen one of the ad account's login, else its first one (no ad account: the first login). Names are unique per Page
  * here: an existing form with the name is refused, and after an unclear
  * outcome the form is looked up by name instead of being made twice.
  */
-export async function createPageLeadForm(actor: MetaAdsActor, input: LeadFormInput): Promise<{ id: string; name: string }> {
+export async function createPageLeadForm(actor: MetaAdsActor, input: LeadFormInput,
+  at: { adAccountId?: string; pageId?: string } = {}): Promise<{ id: string; name: string }> {
   requireCreator(actor);
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, 'first'), actor.userId);
+  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, at.adAccountId ? { adAccountId: at.adAccountId } : 'first', at.pageId), actor.userId);
   if (!conn?.pageToken || !conn.pageId) throw new MetaAdsError('not_connected');
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
   const byName = async () => (await listLeadForms(conn.pageId!, conn.pageToken!)).filter((form) => form.name === input.name);

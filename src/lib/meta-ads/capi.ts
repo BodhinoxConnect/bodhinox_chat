@@ -173,7 +173,12 @@ async function instagramLogin(tx: TenantTransaction, input: ConversionEventInput
   const [page] = await tx.$queryRaw<{ id: string | null }[]>`SELECT a.facebook_page_id AS id FROM conversations c
     JOIN instagram_accounts a ON a.account_id=c.account_id AND a.id=c.instagram_account_id
     WHERE c.account_id=${input.accountId}::uuid AND c.id=${input.conversationId}::uuid`;
-  return page?.id ? logins.find((l) => l.page_id === page.id) : undefined;
+  if (!page?.id) return undefined;
+  const own = logins.find((l) => l.page_id === page.id);
+  if (own) return own;
+  const [further] = await tx.$queryRaw<{ id: string }[]>`SELECT connection_id::text AS id FROM meta_ad_pages
+    WHERE account_id=${input.accountId}::uuid AND page_id=${page.id}`;
+  return further && logins.find((l) => l.id === further.id);
 }
 
 async function enqueueWhatsApp(tx: TenantTransaction, input: ConversionEventInput & { contactId: string }, conn: CapiSettingsRow,

@@ -1,27 +1,61 @@
 // GET /api/meta-ads/pages — admin, ad management on. The Facebook Pages the
 // connected login manages, to run a new ad from another Page: { pages: [{ id,
-// name, connected }] } (never Page tokens). Click-to-Instagram and lead form ads
-// stay on the connected Page. 503 meta_ads_not_enabled / manage_not_enabled,
-// 403, 404 not_connected, 409 token_invalid, 429, 502.
+// name, connected }] } (never Page tokens). ?adAccountId=<id>: the login that holds this ad account.
+// Click-to-Instagram and lead form ads stay on a connected Page.
+// GET ?available=1 (&connectionId=<uuid>, needed with several logins) — admin: { pages: [{ id, name }] }, the ones the login
+// manages that the workspace does not use yet.
+// POST (admin, CSRF) { action: 'add' | 'remove', pageId, connectionId? (add: which login) }: leads of another Page of the
+// login come in too, or not any more (502 revoke_failed keeps it). 200 { pages } as in the status route.
+// 503 meta_ads_not_enabled / manage_not_enabled, 400 invalid_request / invalid_choice,
+// 403, 404 not_connected, 409 token_invalid / page_in_use / limit_reached, 429, 502.
 
 import { NextResponse } from 'next/server';
-import { requireSession } from '@/lib/auth/session';
+import { z } from 'zod';
+import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { listAdPages } from '@/lib/meta-ads/create';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
-import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { parseAdAccountFilter } from '@/lib/meta-ads/accounts';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
+import { addPage, listAvailablePages, removePage } from '@/lib/meta-ads/pages';
+import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 const LIMIT = { limit: 30, windowMs: 60_000 };
+const Body = z.object({ action: z.enum(['add', 'remove']), pageId: z.string().regex(/^\d{1,32}$/), connectionId: z.string().uuid().optional() }).strict();
 
 export async function GET(request: Request) {
   try {
     if (!metaAdsConfig()) return notEnabledResponse();
-    if (!metaAdsManageEnabled()) return metaAdsErrorResponse('manage_not_enabled');
+    const params = new URL(request.url).searchParams;
+    const available = params.get('available') === '1';
+    if (!available && !metaAdsManageEnabled()) return metaAdsErrorResponse('manage_not_enabled');
     const session = await requireSession(request);
     const limit = await checkRateLimit(`metaAdsPages:${session.userId}`, LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
-    return NextResponse.json({ pages: await listAdPages(actorOf(session)) }, { headers: NO_STORE });
+    if (available) {
+      const connectionId = params.get('connectionId');
+      if (connectionId !== null && !z.string().uuid().safeParse(connectionId).success) return metaAdsErrorResponse('invalid_request');
+      return NextResponse.json({ pages: await listAvailablePages(actorOf(session), connectionId) }, { headers: NO_STORE });
+    }
+    return NextResponse.json({ pages: await listAdPages(actorOf(session), parseAdAccountFilter(params.get('adAccountId'))) }, { headers: NO_STORE });
+  } catch (error) {
+    return metaAdsRouteError(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    if (!metaAdsConfig()) return notEnabledResponse();
+    const session = await requireSession(request);
+    await assertMutation(request, session);
+    await requireMetaAdsPlan(session);
+    const limit = await checkRateLimit(`metaAdsConnection:${session.userId}`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
+    const parsed = Body.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return metaAdsErrorResponse('invalid_request');
+    const actor = actorOf(session), { action, pageId, connectionId } = parsed.data;
+    return NextResponse.json({ pages: action === 'add' ? await addPage(actor, pageId, connectionId ?? null) : await removePage(actor, pageId) },
+      { headers: NO_STORE });
   } catch (error) {
     return metaAdsRouteError(error);
   }
