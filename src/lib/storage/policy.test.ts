@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_CHUNKS } from '@/lib/calls/recording-limits';
-import { authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload, CALL_RECORDINGS_BUCKET, callRecordingChunkKey, callRecordingKey } from './policy';
+import { shopFontPath, authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload, CALL_RECORDINGS_BUCKET, callRecordingChunkKey, callRecordingKey } from './policy';
 
 const accountId = '00000000-0000-4000-8000-000000000001';
 const userId = '00000000-0000-4000-8000-000000000002';
@@ -16,6 +16,14 @@ describe('private tenant media', () => {
     expect(() => validateUpload('chat-media', 'application/x-msdownload', 1024)).toThrow();
     expect(() => validateUpload('avatars', 'image/png', 6 * 1024 * 1024)).toThrow();
     expect(() => validateUpload('chat-media', 'image/png', 17 * 1024 * 1024)).toThrow();
+  });
+  it('takes a font only in the folder of the shop fonts, and nothing else there by that type (backlog 297)', () => {
+    const path = shopFontPath('11111111-1111-4111-8111-111111111111', 'a'.repeat(64));
+    expect(() => validateUpload('chat-media', 'font/woff2', 1024, path)).not.toThrow();
+    expect(() => validateUpload('chat-media', 'font/woff2', 1024 * 1024 + 1, path)).toThrow();
+    for (const other of [undefined, '', path.replace('shop-fonts', 'library'), `${path}.html`, path.replace('.woff2', '.svg')]) expect(() => validateUpload('chat-media', 'font/woff2', 1024, other)).toThrow();
+    expect(() => validateUpload('flow-media', 'font/woff2', 1024, path)).toThrow();
+    expect(() => validateUpload('chat-media', 'image/svg+xml', 1024, path)).toThrow();
   });
   it('allows only own avatar writes and refuses unrecognized buckets', () => {
     expect(() => authorizeObject('avatars', `${userId}/avatar.png`, { accountId, userId }, 'write')).not.toThrow();

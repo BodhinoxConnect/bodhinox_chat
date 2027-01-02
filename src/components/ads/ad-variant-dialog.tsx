@@ -94,7 +94,7 @@ export function AdVariantDialog({ source, onClose, onCreated, replace = false }:
       toast.success(t('created'));
       onCreated(((await res.json()) as { draft: AdDraftDto }).draft);
     } catch (error) {
-      toast.error(error instanceof Error && error.message === 'currency_not_supported' ? tAds('create.errors.currency_not_supported') : t('failed'));
+      toast.error(error instanceof Error && (error.message === 'currency_not_supported' || error.message === 'limit_needed') ? tAds(`create.errors.${error.message}`) : t('failed'));
     } finally {
       setBusy(false);
     }

@@ -122,6 +122,11 @@ export class WacrmClient {
     return this.request('POST', '/messages', { body });
   }
 
+  /** Shows what sendMessage would send and returns a one-time confirmation. Sends nothing. */
+  prepareMessage(body: unknown): Promise<{ data: unknown }> {
+    return this.request('POST', '/messages/prepare', { body });
+  }
+
   // --- Contacts -----------------------------------------------------
 
   listContacts(query: {
@@ -183,6 +188,11 @@ export class WacrmClient {
 
   sendBroadcast(body: unknown): Promise<{ data: unknown }> {
     return this.request('POST', '/broadcasts', { body });
+  }
+
+  /** Shows who sendBroadcast would reach, who is left out and the estimated cost, and returns a one-time confirmation. Sends nothing. */
+  prepareBroadcast(body: unknown): Promise<{ data: unknown }> {
+    return this.request('POST', '/broadcasts/prepare', { body });
   }
 
   getBroadcast(id: string): Promise<{ data: unknown }> {

@@ -12,24 +12,50 @@ import { useTranslations } from 'next-intl';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { authFetch } from '@/lib/auth/client';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
+import type { LinkedPage } from '@/lib/meta-ads/pages';
 
 const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js';
 const GRAPH_VERSION = 'v27.0';
 export const META_ADS_FEATURES = ['insights', 'leads', 'capi'] as const;
 export type MetaAdsFeature = (typeof META_ADS_FEATURES)[number];
 const ERRORS = new Set([
-  'meta_ads_not_enabled', 'not_connected', 'already_connected', 'page_in_use', 'token_invalid', 'invalid_choice',
+  'meta_ads_not_enabled', 'not_connected', 'already_connected', 'start_again', 'page_in_use', 'token_invalid', 'invalid_choice',
   'revoke_failed', 'meta_error', 'rate_limited', 'missing_scope', 'invalid_number', 'invalid_request', 'forbidden',
 ]);
 
+type MissingScopes = Record<MetaAdsFeature, string[]>;
+/** One of several logins, with what its own grant lacks. */
+export type MetaAdsLogin = MetaAdConnectionDto & { missingScopes: MissingScopes & { manage?: string[]; create?: string[] } };
+
 export type MetaAdsStatus =
-  | { enabled: false; reason: string; connection: null; missingScopes: Record<MetaAdsFeature, string[]> }
-  | { enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: Record<MetaAdsFeature, string[]> };
+  | { enabled: false; reason: string; connection: null; missingScopes: MissingScopes }
+  | {
+    enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: MissingScopes;
+    /** Ads can be made and changed here (META_ADS_MANAGE_ENABLED). */
+    manageEnabled?: boolean;
+    /** Only while several logins are on. */
+    multiLogin?: true;
+    /** Every live login, oldest first, one still being connected last; while several are on or there are several. */
+    connections?: MetaAdsLogin[];
+    pages?: LinkedPage[];
+  };
 
 export interface MetaAdsChoices {
   adAccounts: { id: string; name: string | null; currency: string | null }[];
   pages: { id: string; name: string | null }[];
 }
+
+/** With several logins some refusals mean something else than with one: error code -> text below Settings.metaAds.logins.errors. */
+type ErrorTexts = Record<string, 'taken' | 'lost' | 'unknown' | 'tooManyPages'>;
+const TAKEN: ErrorTexts = { page_in_use: 'taken', invalid_choice: 'taken' };
+export const PAGE_ERRORS: ErrorTexts = { page_in_use: 'taken', limit_reached: 'tooManyPages' };
+
+/**
+ * What a Facebook login did while several are on. Whose it is, is decided in Facebook's window: it can renew the login that
+ * was asked for, renew another one, or begin a new one that still needs its ad account and Page.
+ */
+export const loginOutcome = (asked: string | null, got: Pick<MetaAdConnectionDto, 'id' | 'status'>): 'renewed' | 'otherRenewed' | 'otherNew' | 'new' =>
+  got.status === 'pending' ? (asked ? 'otherNew' : 'new') : got.id === asked ? 'renewed' : 'otherRenewed';
 
 type FbSdk = NonNullable<Window['FB']>;
 let sdkPromise: Promise<FbSdk> | null = null;
@@ -58,6 +84,16 @@ function loadSdk(appId: string): Promise<FbSdk> {
   });
   return sdkPromise;
 }
+
+export const loginName = (login: Pick<MetaAdConnectionDto, 'status' | 'adAccountName' | 'adAccountId'>, t: (key: 'logins.newLogin') => string) =>
+  login.adAccountName ?? login.adAccountId ?? t('logins.newLogin');
+
+/** Before one of several logins ends: which one, and what stops with it. One that was never finished stops nothing. */
+export const disconnectQuestion = (login: Pick<MetaAdConnectionDto, 'status' | 'adAccountName' | 'adAccountId'>,
+  t: (key: 'logins.newLogin' | 'logins.disconnectConfirm' | 'logins.disconnectBody', values?: { name: string }) => string) => ({
+  title: t('logins.disconnectConfirm', { name: loginName(login, t) }),
+  ...(login.status === 'pending' ? {} : { body: t('logins.disconnectBody') }),
+});
 
 /** `onChanged` runs after anything here changed the connection. */
 export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; onChanged?: () => void }) {
@@ -92,7 +128,12 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
   }, [load]);
 
   const connection = status?.enabled ? status.connection : null;
-  const pending = connection?.status === 'pending';
+  /** Every login, one still being connected last; null while there can be only one (then everything works as with one). */
+  const logins = status?.enabled ? status.connections ?? null : null;
+  const multi = !!status?.enabled && !!status.multiLogin;
+  const pending = (logins?.at(-1) ?? connection)?.status === 'pending';
+  /** With a list every action names its login: without a name the server takes the connected one. */
+  const connectionUrl = (id: string | undefined) => `/api/meta-ads/connection${logins && id ? `?connectionId=${id}` : ''}`;
 
   // A pending connection needs the ad account and Page choice.
   useEffect(() => {
@@ -111,13 +152,27 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
     };
   }, [pending, canEdit, choices, errorText]);
 
-  const call = async (url: string, init: RequestInit): Promise<Record<string, unknown> | null> => {
+  /** A new choice, for whichever login is being connected now. */
+  const clearChoice = () => {
+    setChoices(null);
+    setAdAccountId('');
+    setPageId('');
+  };
+
+  const call = async (url: string, init: RequestInit, texts: ErrorTexts = {}): Promise<Record<string, unknown> | null> => {
     setBusy(true);
     try {
       const res = await authFetch(url, init);
       const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
-        toast.error(res.status === 429 && !json.error ? t('errors.rate_limited') : errorText(json.error));
+        const own = logins && typeof json.error === 'string' ? texts[json.error] : undefined;
+        toast.error(own ? t(`logins.errors.${own}`) : logins && res.status === 402 ? t('logins.errors.plan')
+          : res.status === 429 && !json.error ? t('errors.rate_limited') : errorText(json.error));
+        // The login being connected is another one now: show its choices, or that it is gone.
+        if (json.error === 'start_again') {
+          clearChoice();
+          await load();
+        }
         return null;
       }
       return json;
@@ -157,22 +212,42 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ accessToken }),
-    });
-    if (json) setChoices(null);
-    return json;
+    }, { invalid_choice: 'lost', token_invalid: 'unknown' });
+    if (json) clearChoice();
+    return json as { connection: MetaAdConnectionDto } | null;
+  };
+
+  /** Says what the Facebook login did, when that is not simply "choose the ad account and Page". */
+  const sayOutcome = (asked: string | null, got: MetaAdConnectionDto) => {
+    const outcome = loginOutcome(asked, got);
+    if (outcome === 'renewed') toast.success(t('statusActive'));
+    else if (outcome !== 'new') toast.info(t(`logins.${outcome}`));
   };
 
   const connect = async () => {
     const accessToken = await logIn();
-    if (accessToken && await exchange(accessToken)) {
+    const json = accessToken ? await exchange(accessToken) : null;
+    if (json) {
+      if (multi) sayOutcome(null, json.connection);
       await load();
       onChanged?.();
     }
   };
 
-  /** A new Facebook login for a connection that expired or lacks a permission. The server takes one only when nothing is
-   *  connected, so the old connection goes first, and only after the new login worked. */
-  const reconnect = async () => {
+  /** A new Facebook login for a connection that expired or lacks a permission. With several logins on the server renews it in
+   *  place. Otherwise it takes one only when nothing is connected, so the old connection goes first, and only after the new
+   *  login worked. */
+  const reconnect = async (login: MetaAdConnectionDto | null = connection) => {
+    if (multi) {
+      if (!login || !(await confirm({ title: t('reconnectConfirm'), body: t('logins.reconnectBody'), confirmLabel: t('reconnect') }))) return;
+      const token = await logIn();
+      const json = token ? await exchange(token) : null;
+      if (!json) return;
+      sayOutcome(login.id, json.connection);
+      await load();
+      onChanged?.();
+      return;
+    }
     if (!(await confirm({ title: t('reconnectConfirm'), body: t('reconnectBody'), confirmLabel: t('reconnect') }))) return;
     const accessToken = await logIn();
     if (!accessToken || !(await call('/api/meta-ads/connection', { method: 'DELETE' }))) return;
@@ -188,17 +263,17 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ adAccountId, pageId }),
-    });
+    }, TAKEN);
     if (json) {
       toast.success(t('statusActive'));
-      setChoices(null);
+      clearChoice();
       await load();
       onChanged?.();
     }
   };
 
-  const saveCapi = async (patch: Record<string, unknown>) => {
-    const json = await call('/api/meta-ads/connection', {
+  const saveCapi = async (patch: Record<string, unknown>, loginId = connection?.id) => {
+    const json = await call(connectionUrl(loginId), {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(patch),
@@ -210,21 +285,38 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
     }
   };
 
-  const disconnect = async () => {
-    if (!(await confirm({ title: t('disconnectConfirm'), confirmLabel: t('disconnect'), destructive: true }))) return;
-    const json = await call('/api/meta-ads/connection', { method: 'DELETE' });
+  const disconnect = async (login: MetaAdConnectionDto | null = connection) => {
+    const ask = logins && login ? disconnectQuestion(login, t) : { title: t('disconnectConfirm') };
+    if (!(await confirm({ ...ask, confirmLabel: t('disconnect'), destructive: true }))) return;
+    const json = await call(connectionUrl(login?.id), { method: 'DELETE' });
     if (json) {
-      toast.success(t('disconnected'));
-      setChoices(null);
-      setAdAccountId('');
-      setPageId('');
+      toast.success(t(logins ? 'logins.disconnected' : 'disconnected'));
+      // The choice belongs to the login still being connected, not to another one that ended.
+      if (!logins || login?.status === 'pending') clearChoice();
       await load();
       onChanged?.();
-    }
+    // Some of its Pages may have been given up before Meta stopped answering.
+    } else if (logins) await load();
   };
 
+  /** Adds or removes a Page of a login, or sets the country of its leads' numbers. */
+  const changePage = async (body: { action: 'add' | 'remove' | 'country'; pageId: string; connectionId?: string; countryCode?: string | null }) => {
+    const json = await call('/api/meta-ads/pages', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }, PAGE_ERRORS);
+    if (!json) return false;
+    toast.success(t('logins.pagesSaved'));
+    await load();
+    onChanged?.();
+    return true;
+  };
+
+  /** The Pages a login manages that are not used here yet; null after an error, which was shown. */
+  const findPages = async (loginId: string) =>
+    (await call(`/api/meta-ads/pages?available=1&connectionId=${loginId}`, { cache: 'no-store' }))?.pages as MetaAdsChoices['pages'] | undefined ?? null;
+
   return {
-    status, connection, pending, load, loadFailed, busy, connect, reconnect, finish, disconnect, saveCapi,
+    status, connection, logins, multi, pending, changePage, findPages, load, loadFailed, busy, connect, reconnect, finish, disconnect, saveCapi,
     /** What a pending connection can choose from; null while it is read. */
     choices, choicesFailed, refreshChoices: () => setChoices(null),
     adAccountId, setAdAccountId, pageId, setPageId,

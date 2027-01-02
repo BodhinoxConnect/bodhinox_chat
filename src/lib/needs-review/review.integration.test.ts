@@ -25,14 +25,14 @@ const contactA = randomUUID(), contactB = randomUUID();
 let db: pg.Client;
 
 /** An uncertain intent of `account` for `key`, optionally claimed by a job with the given status. */
-async function intent(account: string, key: string, options: { status?: string; minutesOld?: number; job?: { status: string; leaseMinutes?: number } } = {}) {
+async function intent(account: string, key: string, options: { status?: string; minutesOld?: number; job?: { status: string; leaseMinutes?: number; type?: string } } = {}) {
   let jobId: string | null = null;
   if (options.job) {
     jobId = randomUUID();
     await db.query(`INSERT INTO jobs(id,type,tenant_id,payload,status,dedupe_key,attempts,lease_until)
-      VALUES($1,'commerce.order_followup',$2,$3,$4,$5,1,$6)`,
+      VALUES($1,$7,$2,$3,$4,$5,1,$6)`,
     [jobId, account, JSON.stringify({ orderId: 'x', kind: 'dispatched' }), options.job.status, `test-job:${jobId}`,
-      options.job.leaseMinutes === undefined ? null : new Date(Date.now() + options.job.leaseMinutes * 60_000)]);
+      options.job.leaseMinutes === undefined ? null : new Date(Date.now() + options.job.leaseMinutes * 60_000), options.job.type ?? 'commerce.order_followup']);
   }
   const old = new Date(Date.now() - (options.minutesOld ?? 0) * 60_000);
   const { rows } = await db.query(`INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id,created_at,updated_at)
@@ -129,6 +129,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     const send = vi.fn(async () => ({ whatsapp_message_id: 'wamid.new' }));
     await dispatchOnce(accountA, `order:${orderA}:dispatched`, send);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each(['broadcast.dispatch', 'sequences.due', 'automation.schedule', 'flow.sweep', 'api.contacts_bulk'])('never queues a job for many people (%s) again for one message of a flow', async (type) => {
+    const key = `flow:${randomUUID()}:say:0:0`;
+    const item = await intent(accountA, key, { job: { status: 'done', type } });
+    expect((await listNeedsReview(asA)).items.find((i) => i.id === item.id)).toMatchObject({ kind: 'flow', can_send_again: false });
+    expect(await resolveNeedsReview(asA, item.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
+    // The key stays taken, so nothing that runs later sends it.
+    expect((await db.query('SELECT status, idempotency_key AS k FROM outbound_intents WHERE id=$1', [item.id])).rows[0]).toEqual({ status: 'failed', k: `${accountA}:${key}` });
+    // A job for one person is still queued again.
+    const single = await intent(accountA, `flow:${randomUUID()}:say:0:0`, { job: { status: 'done', type: 'flow.timer' } });
+    expect((await listNeedsReview(asA)).items.find((i) => i.id === single.id)).toMatchObject({ can_send_again: true });
+    expect(await resolveNeedsReview(asA, single.id, 'send_again')).toMatchObject({ requeued: true });
   });
 
   it('never offers or queues an Instagram comment action again (igp-d)', async () => {

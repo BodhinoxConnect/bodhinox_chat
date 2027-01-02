@@ -173,7 +173,11 @@ export function extractJsonObject(raw: string): unknown | null {
 
 /** Shown to the model as data; strips anything that looks like our own delimiters. */
 export function quoteData(value: unknown): string {
-  return JSON.stringify(value).replace(/<\/?(?:account_data|goal|change)>/gi, '')
+  const delimiter = /<\/?(?:account_data|goal|change|product|shop)>/gi
+  let text = JSON.stringify(value)
+  // Again until nothing is left: removing one tag can join the halves of another.
+  for (let next = text.replace(delimiter, ''); next !== text; next = text.replace(delimiter, '')) text = next
+  return text
 }
 
 // ------------------------------------------------------------

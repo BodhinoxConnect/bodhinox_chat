@@ -1040,6 +1040,8 @@ model api_keys {
   previous_key_hash String?
   previous_key_expires_at DateTime? @db.Timestamptz(6)
   expiry_reminded_for DateTime? @db.Timestamptz(6)
+  /// Backlog 290: 'read' | 'prepare' | 'send'; null = the scopes alone decide.
+  access_level String?
   @@unique([account_id, id])
   // 20270323200100_api_keys_previous_hash_idx (built CONCURRENTLY by the SQL, WHERE previous_key_hash IS NOT NULL).
   @@index([previous_key_hash], map: "api_keys_previous_key_hash_idx")
@@ -1121,6 +1123,26 @@ model api_request_log {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270429100010 (backlog 290): one row per message or campaign prepared through the public API. Worker role only. Digests, no
+/// readable text or number; result is the campaign's id and counts. Valid for 10 minutes, deleted after a day.
+model api_send_confirmations {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  api_key_id String @db.Uuid
+  /// 'message' | 'conversation_message' | 'campaign'
+  kind String
+  token_hash String
+  binding String
+  state String
+  expires_at DateTime @db.Timestamptz(6)
+  used_at DateTime? @db.Timestamptz(6)
+  result Json? @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, token_hash])
+  @@index([account_id, expires_at], map: "api_send_confirmations_expires_idx")
 }
 
 /// 20270411200000 (v3.2-e): one bulk contact update asked for through the public API. Worker role only. items (contact data)
@@ -2625,6 +2647,12 @@ model meta_ad_connections {
   /// Ad management (20261120000000): the workspace's cap on any daily budget, in the ad account currency's minor unit.
   max_daily_budget_minor BigInt?
   objects_synced_at DateTime? @db.Timestamptz(6)
+  /// Several logins (20270501100000, backlog 62): whose login it is (Meta's app-scoped user id). Worker only.
+  meta_user_id String?
+  /// Country code for lead numbers written without one, for the first Page (20270501300000); null = such a number is not used.
+  lead_country_code String?
+  /// A login in another currency than the ones with a daily limit (20270501400000): nothing new is spent until it has its own.
+  budget_cap_needed Boolean @default(false)
   // 20261104100000_meta_ad_connections: the partial unique indexes meta_ad_connections_one_live and meta_ad_connections_page_live, the column grants that hide the tokens from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
 }
@@ -2723,6 +2751,7 @@ model meta_lead_forms {
   questions Json @db.JsonB @default("[]")
   synced_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  page_id String?
   @@unique([account_id, form_id])
   @@unique([account_id, id])
 }
@@ -4968,7 +4997,26 @@ model meta_ad_accounts {
   added_at DateTime @db.Timestamptz(6) @default(now())
   insights_synced_at DateTime? @db.Timestamptz(6)
   last_error_code String?
+  /// The daily limit of its currency (20270501600000, backlog 62).
+  max_daily_budget_minor BigInt?
   @@id([account_id, ad_account_id])
+}
+
+/// Several logins (20270501200000, backlog 62): further Facebook Pages of a login, each with its own token (worker only). The first stays in meta_ad_connections.
+model meta_ad_pages {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  page_id String @unique(map: "meta_ad_pages_page_key")
+  page_name String?
+  page_token_enc String
+  lead_country_code String?
+  subscribed_at DateTime? @db.Timestamptz(6)
+  leads_synced_at DateTime? @db.Timestamptz(6)
+  last_error_code String?
+  added_by String? @db.Uuid
+  added_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, connection_id], map: "meta_ad_pages_connection")
 }
 
 /// Ads reporting (20261124000000): daily campaign figures by placement platform.
@@ -5014,7 +5062,7 @@ model meta_ad_drafts {
   connection_id String @db.Uuid
   ad_account_id String
   page_id String
-  /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website'
+  /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website' | 'messenger' | 'website_sales' (a website ad aimed at sales)
   kind String
   name String
   /// Empty with a total budget (lifetime_budget_minor).
@@ -5037,7 +5085,7 @@ model meta_ad_drafts {
   whatsapp_number String?
   welcome_message String?
   publish Boolean @default(false)
-  /// 'queued' | 'queued_total' (being made with a total budget) | 'created' | 'failed' | 'unknown' | 'discarded'
+  /// 'queued' | 'queued_total' (being made with a total budget) | 'queued_sales' (being made, aimed at sales) | 'created' | 'failed' | 'unknown' | 'discarded'
   status String @default("queued")
   /// 'campaign' | 'adset' | 'creative' | 'ad' | 'done'
   step String @default("campaign")
@@ -5072,6 +5120,9 @@ model meta_ad_drafts {
   lifetime_budget_minor BigInt?
   /// { days (0 = Sunday), fromHour, toHour } in the ad account's time zone; empty = all the time
   run_times Json?
+  /// Only for 'website_sales': the ad account's Meta pixel and the event Meta looks for (20270429110000)
+  sales_pixel_id String?
+  sales_event String?
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_drafts_recent")
 }
@@ -5116,6 +5167,26 @@ model meta_ad_templates {
   created_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
+}
+
+/// Ads Khaga wrote, kept (20270501700000, backlog 61): variants is null while the AI is asked. No picture and no ad account.
+model meta_ad_written {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  request_id String @db.Uuid
+  kind String
+  shape String
+  about String @default("")
+  people String @default("")
+  link_url String @default("")
+  product_id String? @db.Uuid
+  variants Json? @db.JsonB
+  created_by String @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  /// false: written while 200 were kept (20270501700100); removed after a day.
+  listed Boolean @default(true)
+  @@unique([account_id, request_id])
+  @@index([account_id, created_at(sort: Desc)], map: "meta_ad_written_newest")
 }
 
 /// Automated ad rules (20261125002000): checked hourly against stored insights; pause through meta_ad_changes, or alert.
@@ -5978,6 +6049,12 @@ model shop_link_page {
   seo_description String?
   /// Backlog 302: [{ id: media_objects.id, alt }] in the order shown.
   gallery Json @default("[]")
+  /// Backlog 297: filled | soft | shadow | hard; null is the outline.
+  button_look String?
+  /// Backlog 297: media:<media_objects.id> of an MP4.
+  background_video String?
+  /// Backlog 297: the video also plays on phones.
+  background_video_phones Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

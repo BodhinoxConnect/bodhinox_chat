@@ -11,6 +11,8 @@ vi.mock('./web-form-api', async (original) => ({
   ...(await original<typeof import('./web-form-api')>()), loadPublicForm: api.load, openPublicDraft: api.open, savePublicStep: api.save,
 }));
 
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { FinishedCard, LEAVE_AFTER_MS, PublicWebForm } from './public-web-form';
 
 type Any = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
@@ -53,6 +55,16 @@ it('gives the card what came with the finish answer', async () => {
   await page.settle();
   expect(api.save).toHaveBeenCalledWith('abcdefghijkl', expect.objectContaining({ token: 'T', finish: true }));
   expect(find(page.result(), FinishedCard)!.props).toEqual({ name: 'Signup', message: 'Thanks', after: ADDRESS });
+});
+
+it('gives "Try again" a solid card behind the card\'s words, in dark mode too', async () => {
+  api.load.mockResolvedValue({ ok: false, status: 429 });
+  const page = mount(() => PublicWebForm({ formKey: 'abcdefghijkl' }));
+  await page.settle();
+  const button = find(page.result(), Button)!;
+  const classes = cn(buttonVariants({ variant: 'outline', className: button.props.className as string })).split(' ');
+  expect(classes).toEqual(expect.arrayContaining(['bg-card', 'text-card-foreground', 'dark:bg-card', 'dark:hover:bg-muted']));
+  expect(classes.filter((c) => c.startsWith('dark:') && c.includes('bg-input'))).toEqual([]);
 });
 
 it('focuses the heading, and clicks its own link after five seconds for an address only', () => {

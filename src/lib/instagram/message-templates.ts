@@ -125,6 +125,32 @@ export function templatePreview(template: Pick<InstagramMessageTemplate, 'kind' 
   return 'cards' in template.payload ? template.payload.cards[0]?.title ?? '' : template.payload.text;
 }
 
+/** How a sent template is stored on its message row, like a flow's cards or buttons (the composer and Instagram campaigns). */
+export function templateMessageRow(template: Pick<InstagramMessageTemplate, 'id' | 'name' | 'payload'>): { text: string | null; payload: Record<string, unknown> } {
+  const ig = { template_id: template.id, template_name: template.name };
+  if ('cards' in template.payload) {
+    const { cards } = template.payload;
+    return {
+      text: cards[0]?.title ?? null,
+      payload: {
+        kind: 'cards',
+        cards: cards.map((card) => ({ title: card.title, subtitle: card.subtitle ?? null, image_url: card.imageUrl ?? null,
+          buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title })) })),
+        ig: { generic_template: true, ...ig },
+      },
+    };
+  }
+  const { text, buttons } = template.payload;
+  return {
+    text,
+    payload: {
+      kind: 'buttons', body: text,
+      buttons: buttons.map((b) => (b.type === 'postback' ? { id: b.payload, title: b.title } : { url: b.url, title: b.title })),
+      ig: { button_template: true, ...ig },
+    },
+  };
+}
+
 type Row = { id: string; name: string; kind: string; payload: unknown; updated_at: Date };
 const toTemplate = (row: Row): InstagramMessageTemplate | null => {
   try {

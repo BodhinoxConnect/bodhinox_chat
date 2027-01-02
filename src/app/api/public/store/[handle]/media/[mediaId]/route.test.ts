@@ -3,9 +3,13 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ file: vi.fn(), burst: vi.fn(), row: null as null | Record<string, unknown> }));
-vi.mock('@/lib/commerce/link-page', () => ({ linkPageFile: h.file }));
-vi.mock('@/lib/commerce/public-shop', async (original) => ({ ...(await original<object>()), withShownShop: async () => null }));
+const h = vi.hoisted(() => ({ theme: null as unknown, draft: null as unknown, alone: false, file: vi.fn(), burst: vi.fn(), row: null as null | Record<string, unknown> }));
+vi.mock('@/lib/commerce/link-page', () => ({ linkPageFile: h.file, withStandaloneLinkPage: async (_h: string, work: (tx: unknown, account: string) => unknown) => (h.alone ? work(shopTx, ACCOUNT) : null) }));
+const shopTx = { $queryRaw: async () => [{ theme: h.theme, document: null }] };
+vi.mock('@/lib/commerce/shop-preview-visit', async (original) => ({ ...(await original<object>()), previewIn: () => h.draft }));
+vi.mock('@/lib/commerce/public-posts', () => ({ postMediaIds: async () => [] }));
+vi.mock('@/lib/commerce/catalogue/listing-art', async (original) => ({ ...(await original<object>()), catalogueMediaIds: async () => [] }));
+vi.mock('@/lib/commerce/public-shop', async (original) => ({ ...(await original<object>()), withShownShop: async (_h: string, work: (tx: unknown, account: string, preview: boolean) => unknown) => (h.theme && !h.alone ? work(shopTx, ACCOUNT, !!h.draft) : null) }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, run: (tx: unknown) => unknown) => run({ $queryRaw: async () => (h.row ? [h.row] : []) }) }));
 vi.mock('../../../../shop/_lib/public', async (original) => ({ ...(await original<object>()), burstAllowed: h.burst }));
@@ -20,6 +24,7 @@ let send: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   for (const [name, value] of [['S3_BUCKET', 'b'], ['S3_ENDPOINT', 'http://127.0.0.1:1'], ['S3_ACCESS_KEY_ID', 'test'], ['S3_SECRET_ACCESS_KEY', 'test']]) vi.stubEnv(name, value);
   h.row = { bucket: 'chat-media', object_key: `account-${ACCOUNT}/library/a.mp4`, content_type: 'video/mp4', byte_size: BigInt(BYTES.length) };
+  h.theme = null; h.draft = null; h.alone = false;
   h.file.mockReset().mockResolvedValue({ account: ACCOUNT, video: true });
   h.burst.mockReset().mockResolvedValue(true);
   send = vi.spyOn(S3Client.prototype, 'send').mockImplementation((async (command: { input: { Range?: string } }) => {
@@ -79,5 +84,50 @@ describe('GET /api/public/store/[handle]/media/[mediaId], a gallery video (backl
     h.row = null;
     expect((await get('bytes=0-1')).status).toBe(404);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('the shop\'s own font on the media route (backlog 297)', () => {
+  const ownFont = { file: `media:${ID}`, name: 'Brand', use: ['heading'] };
+  beforeEach(() => {
+    vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
+    h.file.mockResolvedValue(null);
+    h.theme = { ownFont };
+    h.row = { ...h.row, object_key: `account-${ACCOUNT}/shop-fonts/a.woff2`, content_type: 'font/woff2' };
+  });
+
+  it('is sent as font/woff2 and nothing else, for this site only; also on a link page without a shop', async () => {
+    for (const alone of [false, true]) {
+      h.alone = alone;
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(Object.fromEntries(res.headers)).toMatchObject({ 'content-type': 'font/woff2', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+        'cross-origin-resource-policy': 'same-origin', 'cache-control': 'public, max-age=31536000, immutable' });
+      expect(await res.text()).toBe(BYTES);
+    }
+  });
+
+  it('is 404 while the switch is off, the theme does not draw with it, or the file is something else', async () => {
+    vi.stubEnv('PAGE_DESIGN_ENABLED', '');
+    expect((await get()).status).toBe(404);
+    vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
+    for (const theme of [{}, { ownFont: { ...ownFont, use: [] } }, { ownFont: { ...ownFont, file: 'media:0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e20' } }]) { h.theme = theme; expect((await get()).status).toBe(404); }
+    h.theme = { ownFont };
+    for (const type of ['text/html', 'image/svg+xml', 'image/png', 'application/pdf']) { h.row = { ...h.row, content_type: type }; expect((await get()).status, type).toBe(404); }
+    // Named as a picture, a font is never sent.
+    h.theme = { logo: `media:${ID}` };
+    h.row = { ...h.row, content_type: 'font/woff2' };
+    expect((await get()).status).toBe(404);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('follows the draft of a preview link, and then only this browser keeps it', async () => {
+    h.draft = { theme: { ownFont }, sections: [], pages: {}, menu: [], footer: {} };
+    h.theme = {};
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { readShopDocument } = await import('@/lib/commerce/shop-sections');
+    h.draft = readShopDocument(null, { template: 'wellness', theme: { ownFont }, document: {} });
+    const res = await get();
+    expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'private, max-age=300']);
   });
 });

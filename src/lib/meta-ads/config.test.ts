@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adTotalBudgetEnabled, metaAdsConfig, metaAdsEnabled, metaAdsStatus, missingScopes, REQUIRED_SCOPES } from './config';
+import { adSalesGoalEnabled, adTotalBudgetEnabled, adWrittenAdsEnabled, metaAdsConfig, metaAdsEnabled, metaAdsStatus, missingScopes, REQUIRED_SCOPES } from './config';
 
 const full = {
   META_ADS_ENABLED: 'true',
@@ -45,6 +45,16 @@ describe('meta ads config gate', () => {
   it('takes total budgets only while the switch is exactly true', () => {
     expect(adTotalBudgetEnabled({ AD_TOTAL_BUDGET_ENABLED: 'true' })).toBe(true);
     for (const value of [undefined, '', '1', 'TRUE', ' true']) expect(adTotalBudgetEnabled({ AD_TOTAL_BUDGET_ENABLED: value })).toBe(false);
+  });
+
+  it('takes ads aimed at sales only while the switch is exactly true', () => {
+    expect(adSalesGoalEnabled({ AD_SALES_GOAL_ENABLED: 'true' })).toBe(true);
+    for (const value of [undefined, '', '1', 'TRUE', ' true']) expect(adSalesGoalEnabled({ AD_SALES_GOAL_ENABLED: value })).toBe(false);
+  });
+
+  it('keeps written ads only while the switch is exactly true (backlog 61)', () => {
+    expect(adWrittenAdsEnabled({ AD_WRITTEN_ADS_ENABLED: 'true' })).toBe(true);
+    for (const value of [undefined, '', '1', 'TRUE', ' true']) expect(adWrittenAdsEnabled({ AD_WRITTEN_ADS_ENABLED: value })).toBe(false);
   });
 
   it('lists the scopes a feature still needs', () => {

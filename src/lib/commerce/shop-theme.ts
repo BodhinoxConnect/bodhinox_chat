@@ -26,7 +26,8 @@ import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-
 import {
   allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, SHOP_CONTENT_LIMITS, storedBytes, withoutRefused, type ShopDocument,
 } from './shop-sections';
-import { ShopThemeError } from './shop-templates';
+import { pageDesignEnabled } from './page-design-config';
+import { mediaIdOf, ShopThemeError } from './shop-templates';
 import { loadCatalogueCategories } from './storefront';
 import { StoreError } from './store-settings';
 
@@ -38,6 +39,8 @@ export const PREVIEW_PRODUCTS = 60;
 export interface ThemeEditorView {
   /** False until the shop's address is saved (Commerce → Online store). */
   ready: boolean;
+  /** Backlog 297: the own font and the button shadows are offered. */
+  pageDesign?: true;
   /** Whose shop this is and who asked: a browser session can move to another shop while the editor is open. */
   accountId: string;
   userId: string | null;
@@ -147,7 +150,8 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
     const row = await loadRow(tx, ctx.accountId);
     const codes = row && await shopCodeWays(tx, ctx.accountId, row);
     const draft = row ? documentOf(row) : readShopDocument(null, { template: 'wellness', theme: {}, document: {} });
-    const ids = draftMediaIds(draft);
+    const design = pageDesignEnabled(), font = design && mediaIdOf(draft.theme.ownFont?.file ?? null);
+    const ids = [...draftMediaIds(draft), ...(font ? [font] : [])];
     const media = ids.length ? await tx.$queryRaw<{ id: string; bucket: string; object_key: string }[]>`
       SELECT id::text AS id, bucket, object_key FROM media_objects
       WHERE account_id=${ctx.accountId}::uuid AND id = ANY(${ids}::uuid[]) AND deleted_at IS NULL` : [];
@@ -189,6 +193,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
     const forms = await loadFormChoices(tx, ctx.accountId), posts = await loadSectionPosts(tx, ctx.accountId, allSections(draft));
     const gone = named.filter((id) => !products.some((p) => p.id === id));
     return {
+      ...(design && { pageDesign: true as const }),
       ready: !!row, accountId: ctx.accountId, userId: ctx.userId ?? null, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
       publishedAt: row?.published_at?.toISOString() ?? null,
       versions: versions.map((v) => ({ number: v.number, name: v.name, createdAt: v.created_at.toISOString(), publishedBy: v.full_name })),

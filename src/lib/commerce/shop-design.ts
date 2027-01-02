@@ -46,6 +46,8 @@ const SHADOW = ['none', 'soft', 'medium', 'strong'] as const;
 const button = {
   fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40),
   font: pick(...FONTS), letterCase: pick(...CASES), spacing: pick(...SPACING),
+  /** Backlog 297. "hard": a second edge behind it, without blur. */
+  shadow: pick(...SHADOW, 'hard'),
 };
 /** What opens over the page. Its own colors are always solid: nobody knows what is behind it. */
 const over = { fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40), shadow: pick(...SHADOW) };

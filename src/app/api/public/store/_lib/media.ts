@@ -10,6 +10,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { galleryKind } from '@/lib/commerce/link-page-limits';
 import type { ShopImageWidth } from '@/lib/commerce/shop-images';
+import { SHOP_FONT_TYPE } from '@/lib/storage/policy';
 import { singleRange } from '@/lib/media/byte-range';
 import { getMedia, getMediaRange, putMedia } from '@/lib/storage/server';
 import { notFound } from '../../shop/_lib/public';
@@ -63,6 +64,16 @@ async function streamVariant(accountId: string, mediaId: string, original: Media
     console.warn('[store:image] variant not stored', error instanceof Error ? error.name : 'error');
   }
   return new Response(webp, { headers: imageHeaders('image/webp') });
+}
+
+/** Backlog 297: the shop's own font; the caller checked that the theme names it. The type is ours, and only shop-font.ts stores it. No other site can load it. */
+export async function streamShopFont(accountId: string, mediaId: string, kept: boolean): Promise<Response> {
+  const media = await findMedia(accountId, { id: mediaId });
+  if (!media || media.content_type !== SHOP_FONT_TYPE) return notFound();
+  const { object } = await getMedia({ accountId, role: 'owner' }, media.bucket, media.object_key);
+  if (!object.Body) return notFound();
+  return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, { headers: {
+    ...imageHeaders(SHOP_FONT_TYPE), 'Cross-Origin-Resource-Policy': 'same-origin', ...(kept ? {} : { 'Cache-Control': 'private, max-age=300' }) } });
 }
 
 /**

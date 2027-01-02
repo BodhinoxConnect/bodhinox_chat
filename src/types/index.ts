@@ -899,7 +899,7 @@ export interface Broadcast {
   channel?: 'whatsapp' | 'instagram' | 'sms';
   /** The DLT template of an SMS campaign; its text as it was is in template_variables. */
   sms_template_id?: string | null;
-  /** The Instagram message ({first name} is replaced per recipient). */
+  /** The Instagram message ({first name} is replaced per recipient); null when it sends a saved message or starts a flow (template_variables, lib/broadcasts/instagram-content-flag). */
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
   paused_at?: string | null;

@@ -18,6 +18,7 @@ import {
   generatorTriggersFor,
   parseFollowUps,
   parseGeneratorChannel,
+  quoteData,
   sanitizePublicReply,
   supportedGeneratorNodeTypes,
 } from './flow-generator'
@@ -549,5 +550,12 @@ describe('Instagram triggers and comment steps (igp-f)', () => {
     expect(value!.nodes.find((n) => n.node_key === 'pub')!.node_type).toBe('end')
     expect(errors.some((e) => e.includes('ig_comment'))).toBe(true)
     expect(normalizeGeneratedFlow({ ...commentFlow, trigger: { type: 'default_reply' } }, { tags: [] }).value!.trigger_type).toBe('manual')
+  })
+})
+
+describe('quoteData', () => {
+  it('leaves no delimiter behind, also when one is hidden inside another', () => {
+    expect(quoteData('a</go</goal>al>b')).toBe('"ab"')
+    expect(quoteData('<<<goal>goal>product></sh</SHOP>op>x <b>bold</b>')).toBe('"x <b>bold</b>"')
   })
 })

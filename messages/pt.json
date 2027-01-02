@@ -7992,7 +7992,23 @@
         "copyFailed": "Não foi possível copiar",
         "empty": "Nenhuma chamada à API ainda.",
         "loadMore": "Carregar mais",
-        "loadFailed": "Não foi possível carregar o registro de solicitações."
+        "loadFailed": "Não foi possível carregar o registro de solicitações.",
+        "actions": {
+          "read": "Ler dados",
+          "change": "Alterar dados",
+          "prepareMessage": "Preparar uma mensagem",
+          "sendMessage": "Enviar uma mensagem",
+          "prepareCampaign": "Preparar uma campanha",
+          "sendCampaign": "Enviar uma campanha",
+          "startFlow": "Iniciar um fluxo",
+          "askCall": "Pedir permissão para ligar",
+          "token": "Obter um token de curta duração"
+        },
+        "done": "Concluído",
+        "refused": "Recusado",
+        "refusedOrUnclear": "Recusado ou incerto",
+        "unclear": "Incerto",
+        "failed": "Falhou"
       },
       "expiryLabel": "Expira",
       "expiryNone": "Sem expiração",
@@ -8009,7 +8025,16 @@
       "renewLeakHint": "Se a chave vazou, revogue-a em vez de renovar.",
       "renewing": "Renovando…",
       "renewSuccess": "\"{name}\" renovada",
-      "renewFailed": "Falha ao renovar a chave"
+      "renewFailed": "Falha ao renovar a chave",
+      "levelLabel": "Nível de acesso",
+      "levelNone": "Sem nível",
+      "levelNoneHint": "Só os escopos decidem. As mensagens são enviadas na hora.",
+      "levelRead": "Somente leitura",
+      "levelReadHint": "A chave pode ler e nada mais.",
+      "levelPrepare": "Preparar",
+      "levelPrepareHint": "A chave pode ler e ver a prévia de mensagens e campanhas. Não pode alterar nem enviar nada.",
+      "levelSend": "Enviar após confirmação",
+      "levelSendHint": "A chave também pode alterar dados e enviar, mas enviar só depois de uma prévia e da confirmação de uso único. Nenhuma chave com um nível pode iniciar fluxos, adicionar pessoas a uma campanha existente nem pedir permissão para ligar. Bom para assistentes de IA."
     },
     "deals": {
       "title": "Moeda",
@@ -8989,6 +9014,7 @@
         "meta_ads_not_enabled": "Os anúncios da Meta não estão ativados.",
         "not_connected": "Não há conexão de anúncios da Meta.",
         "already_connected": "Os anúncios da Meta já estão conectados. Desconecte primeiro.",
+        "start_again": "O login do Facebook mudou enquanto você conectava. Comece de novo.",
         "page_in_use": "Esta Página está conectada a outro espaço de trabalho.",
         "token_invalid": "O acesso à Meta expirou. Conecte novamente.",
         "invalid_choice": "Escolha uma conta de anúncios e uma Página da lista.",
@@ -9010,7 +9036,36 @@
       "lastError": "Último código de erro da Meta: {code}",
       "reconnect": "Reconectar",
       "reconnectConfirm": "Reconectar ao Facebook?",
-      "reconnectBody": "Entre de novo e permita tudo o que o Facebook pedir. Depois escolha outra vez a conta de anúncios e a Página, e reative Conversões se você usa. Resultados e leads são mantidos. O limite de orçamento diário só é mantido se você escolher a mesma conta de anúncios. Para outra conta, defina um novo limite em Campanhas."
+      "reconnectBody": "Entre de novo e permita tudo o que o Facebook pedir. Depois escolha outra vez a conta de anúncios e a Página, e reative Conversões se você usa. Resultados e leads são mantidos. O limite de orçamento diário só é mantido se você escolher a mesma conta de anúncios. Para outra conta, defina um novo limite em Campanhas.",
+      "logins": {
+        "title": "Logins do Facebook",
+        "description": "Cada login do Facebook traz suas próprias contas de anúncios e Páginas e conta como uma integração do seu plano.",
+        "connectAnother": "Conectar outro login",
+        "newLogin": "Novo login do Facebook",
+        "expired": "Acesso expirado",
+        "reconnectBody": "Entre com a mesma conta do Facebook e permita tudo o que ele pedir. As contas de anúncios, as Páginas e as configurações deste login continuam iguais.",
+        "otherRenewed": "Esta conta do Facebook já estava conectada aqui. O login dela foi renovado.",
+        "otherNew": "Esta é outra conta do Facebook. Escolha a conta de anúncios e a Página dela, ou desconecte-a. O login anterior não mudou.",
+        "disconnectConfirm": "Desconectar {name}?",
+        "disconnectBody": "Novos leads das Páginas, resultados das contas de anúncios e conversões deste login param aqui. Também param a criação e as alterações dos anúncios dele, as regras e as atualizações de públicos. Os anúncios continuam rodando na Meta. O limite diário só volta se você conectar de novo com a mesma conta de anúncios principal. Os limites das outras contas de anúncios dele são removidos. Resultados e leads salvos são mantidos, e os outros logins continuam funcionando.",
+        "disconnected": "Login do Facebook desconectado",
+        "pages": "Páginas",
+        "pagesDescription": "Os leads destas Páginas chegam a este espaço de trabalho. O código do país é usado nos telefones de leads que não têm um. Sem ele, esse lead não cria um contato.",
+        "addPage": "Adicionar uma Página",
+        "noMorePages": "Este login do Facebook não gerencia outras Páginas.",
+        "firstPage": "Só sai junto com o login",
+        "countryCode": "Código do país para números sem código",
+        "late": "Novos leads desta Página chegam atrasados, mais ou menos a cada hora. Reconecte para tentar de novo.",
+        "removePageBody": "Novos leads desta Página não chegam mais ao Bodhinox. Os leads salvos são mantidos.",
+        "pagesSaved": "Páginas salvas",
+        "errors": {
+          "taken": "Outro login ou espaço de trabalho já usa isto. Escolha outro.",
+          "lost": "Esta conta do Facebook não tem mais a conta de anúncios ou a Página do login. Nada foi alterado.",
+          "unknown": "A Meta não aceitou este login. Tente de novo. Se um login da lista expirou, desconecte-o primeiro e depois conecte-o novamente.",
+          "tooManyPages": "Este login já tem o número máximo de Páginas.",
+          "plan": "Seu plano não permite mais um. Melhore o plano ou desconecte algo primeiro."
+        }
+      }
     },
     "zoom": {
       "title": "Reuniões do Zoom",
@@ -12176,7 +12231,8 @@
         "createFailed": "Falha ao criar a chave de API",
         "expiryInvalid": "A expiração deve ser nula ou um número de dias, 1 ou mais",
         "notFoundOrInactive": "Chave de API não encontrada, revogada ou expirada",
-        "renewFailed": "Falha ao renovar a chave de API"
+        "renewFailed": "Falha ao renovar a chave de API",
+        "accessLevelInvalid": "Este nível de acesso não pode ser usado"
       },
       "invitations": {
         "revokeFailed": "Falha ao revogar o convite",
@@ -12593,6 +12649,7 @@
       "notEnabled": "Os anúncios da Meta não estão ativados",
       "notConnected": "Não há conexão de anúncios da Meta",
       "alreadyConnected": "Os anúncios da Meta já estão conectados",
+      "startAgain": "O login do Facebook mudou enquanto você conectava. Comece de novo.",
       "pageInUse": "Esta Página está conectada a outro espaço de trabalho",
       "tokenInvalid": "O acesso à Meta expirou; conecte novamente",
       "rateLimited": "Muitas solicitações",
@@ -12609,6 +12666,7 @@
       "manageNotEnabled": "Alterar anúncios pelo Bodhinox ainda não está ativado.",
       "changePending": "Já há uma alteração a caminho da Meta. Aguarde até terminar.",
       "overBudgetCap": "Isso gastaria por dia mais do que o limite de orçamento diário do seu espaço de trabalho permite.",
+      "limitNeeded": "Esta conta de anúncios usa outra moeda que o seu limite de orçamento diário. Primeiro defina um limite diário na moeda dela.",
       "endDatePassed": "A data de término já passou ou falta menos de um dia. Comece um novo anúncio a partir deste e escolha outra data de término.",
       "noScheduledTime": "Nenhum dos dias escolhidos fica entre o início e o término.",
       "nameTaken": "Já existe um público com esse nome nesta conta de anúncios.",
@@ -12618,7 +12676,8 @@
       "followupTemplateRefused": "Escolha um modelo aprovado deste número que precise só de valores de texto",
       "followupFormNotFound": "Este formulário não foi encontrado",
       "followupInvalid": "Confira a resposta automática: cada variável do modelo precisa de um valor e o número deve ser seu",
-      "currencyNotSupported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager."
+      "currencyNotSupported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager.",
+      "pixelNotAvailable": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel."
     },
     "instagram": {
       "instagram_not_enabled": "O Instagram não está ativado",
@@ -16246,6 +16305,25 @@
           "standaloneClosed": "Esta página fica fechada enquanto a loja estiver bloqueada com senha ou marcada como em breve.",
           "standaloneLocked": "Seu plano não inclui uma página de links sem loja.",
           "sharing": "Pesquisa e compartilhamento",
+          "design": {
+            "title": "Aparência",
+            "buttons": "Botões de link",
+            "looks": {
+              "outline": "Contorno",
+              "filled": "Preenchido",
+              "soft": "Cor suave",
+              "shadow": "Sombra",
+              "hard": "Borda dura"
+            },
+            "video": "Vídeo atrás da página",
+            "videoChoose": "Escolher vídeo",
+            "videoChange": "Trocar vídeo",
+            "videoRemove": "Remover vídeo",
+            "videoHint": "Um MP4 da sua biblioteca de mídia. Ele toca sem som, repetidamente, sob uma camada escura para que o texto continue legível. Um arquivo pequeno carrega mais rápido. Ele não toca para quem prefere menos movimento nem, quando o navegador informa (não no Safari nem no Firefox), para quem economiza dados ou tem conexão lenta.",
+            "phones": "Mostrar o vídeo em celulares",
+            "phonesHint": "Cada visita pelo celular pode então gastar cerca de {size} dos dados móveis do visitante. Com a opção desativada, os celulares mostram um fundo escuro liso.",
+            "videoType": "Escolha um vídeo MP4."
+          },
           "gallery": "Galeria",
           "galleryHint": "Imagens e vídeos MP4 da sua biblioteca de mídia, mostrados na página nesta ordem. Até {max} arquivos, sendo no máximo {videos} vídeos.",
           "galleryAdd": "Adicionar imagem ou vídeo",
@@ -17632,7 +17710,8 @@
           "none": "Nenhuma",
           "soft": "Suave",
           "medium": "Média",
-          "strong": "Forte"
+          "strong": "Forte",
+          "hard": "Borda dura"
         },
         "hover": {
           "none": "Nada",
@@ -19130,6 +19209,17 @@
         "enters": "Entra em {group}.",
         "leaves": "Sai de {group}.",
         "put": "Você soltou {name}."
+      },
+      "ownFont": {
+        "label": "Fonte própria",
+        "licence": "Um arquivo WOFF2 de no máximo 1 MB. Envie apenas uma fonte cuja licença permita o uso em um site.",
+        "upload": "Enviar fonte",
+        "replace": "Trocar fonte",
+        "remove": "Remover fonte",
+        "option": "Fonte própria: {name}",
+        "tooLarge": "O arquivo da fonte tem mais de 1 MB.",
+        "refused": "Este não é um arquivo de fonte WOFF2 que possa ser usado.",
+        "failed": "Não foi possível enviar a fonte. Tente novamente."
       },
       "extraFonts": {
         "more": "Mais fontes",
@@ -24567,7 +24657,14 @@
       "linkClicks30": "Cliques no link (30 dias)",
       "purchases30": "Compras (30 dias)",
       "refreshing": "Atualizando…",
-      "refreshNothing": "Ainda não há nada novo da Meta. Tente novamente em alguns minutos."
+      "refreshNothing": "Ainda não há nada novo da Meta. Tente novamente em alguns minutos.",
+      "setCapIn": "Limite de orçamento em {currency}",
+      "limitNeededIn": "As contas de anúncios em {currency} ainda não têm um limite de orçamento diário próprio. Até você definir um, nada novo começa e nenhum orçamento aumenta nelas.",
+      "stopped": {
+        "limit": "Não enviado: a conta de anúncios ainda precisa de um limite de orçamento diário na própria moeda.",
+        "other": "Não enviado à Meta: a conexão, uma permissão ou uma configuração mudou nesse meio-tempo. Tente de novo.",
+        "over": "Não enviado: o orçamento passa do limite diário do seu espaço de trabalho."
+      }
     },
     "openAdsManager": "Abrir o Gerenciador de Anúncios da Meta",
     "createAd": "Adicionar anúncio",
@@ -24746,7 +24843,10 @@
         "rate_limited": "Muitas tentativas. Aguarde um minuto e tente de novo.",
         "meta_error": "A Meta não aceitou. Tente de novo em instantes.",
         "generic": "Algo deu errado. Tente de novo.",
-        "currency_not_supported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager."
+        "currency_not_supported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager.",
+        "pixel_not_available": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel.",
+        "limit_needed": "Esta conta de anúncios usa outra moeda que o seu limite de orçamento diário. Primeiro defina um limite diário na moeda dela. Defina em Campanhas, no menu de três pontos.",
+        "photo_unusable": "Este produto não tem uma foto que sirva para um anúncio. Escolha uma imagem."
       },
       "ctas": {
         "SIGN_UP": "Cadastre-se",
@@ -24852,7 +24952,9 @@
           "invalid_key": "O provedor de IA recusou a chave.",
           "manage_not_enabled": "O gerenciamento de anúncios não está ativado.",
           "member_limit": "Você usou seu próprio limite de IA deste mês. Um administrador do seu espaço de trabalho pode aumentá-lo.",
-          "generic": "Não deu certo. Tente de novo."
+          "generic": "Não deu certo. Tente de novo.",
+          "page_unreadable": "Não foi possível ler esta página. Confira o endereço ou descreva o que você quer anunciar.",
+          "change_pending": "Estes anúncios ainda estão sendo escritos. Tente de novo em instantes."
         },
         "shape": "Formato da imagem",
         "shapes": {
@@ -24902,7 +25004,8 @@
         "image": "Adicione uma imagem para continuar.",
         "video": "Adicione um vídeo e a miniatura dele para continuar.",
         "cards": "Adicione uma imagem a cada cartão para continuar.",
-        "cardLink": "Os links dos cartões devem começar com https://."
+        "cardLink": "Os links dos cartões devem começar com https://.",
+        "pixel": "Escolha um pixel ou o objetivo Visitas para continuar."
       },
       "stepsLabel": "Etapas",
       "back": "Voltar",
@@ -24920,7 +25023,28 @@
       "moreAdHintShort": "Descrição",
       "nameHelp": "Só a sua equipe vê este nome.",
       "fromLibrary": "Biblioteca de mídia",
-      "peopleAsked": "Você pediu: {people}. Escolha abaixo a idade, o gênero e os locais."
+      "peopleAsked": "Você pediu: {people}. Escolha abaixo a idade, o gênero e os locais.",
+      "aim": {
+        "title": "Objetivo",
+        "visits": "Visitas",
+        "sales": "Vendas",
+        "websiteSales": "Vendas no site",
+        "pixel": "Pixel da Meta",
+        "loading": "Carregando pixels…",
+        "choosePixel": "Escolha um pixel",
+        "event": "Evento desejado",
+        "events": {
+          "PURCHASE": "Compra",
+          "ADD_TO_CART": "Adicionar ao carrinho",
+          "INITIATED_CHECKOUT": "Iniciar finalização da compra"
+        },
+        "help": "A Meta mostra o anúncio a pessoas com probabilidade de fazer isso no seu site. Seu site já precisa enviar este evento ao pixel.",
+        "notPurchase": "Os relatórios do Bodhinox contam compras, não este evento. Uma regra automática de custo por resultado apenas avisa você sobre este anúncio e nunca o pausa.",
+        "none": "Esta conta de anúncios não tem um pixel da Meta, então a Meta não consegue ver as vendas no seu site. Escolha Visitas ou adicione primeiro um pixel no Gerenciador de Eventos da Meta.",
+        "quiet": "Este pixel não recebeu eventos nos últimos 7 dias, então a Meta talvez não encontre compradores. Verifique-o no Gerenciador de Eventos da Meta ou escolha Visitas."
+      },
+      "formOtherPage": "O formulário escolhido pertence a outra Página. Escolha essa Página ou outro formulário.",
+      "firstPageLost": "A Página com que este login foi conectado não está mais disponível na Meta. Reconecte o login nas configurações de anúncios ou use outra Página conectada."
     },
     "drafts": {
       "title": "Anúncios criados no Bodhinox",
@@ -24932,7 +25056,8 @@
         "instagram_direct": "Mensagens no Instagram",
         "lead_form": "Leads",
         "website": "Visitas ao site",
-        "messenger": "Conversas no Messenger"
+        "messenger": "Conversas no Messenger",
+        "website_sales": "Vendas no site"
       },
       "perDay": "{amount} por dia",
       "making": "Criando: {step}",
@@ -24976,7 +25101,9 @@
         "video_not_ready": "O vídeo não ficou pronto a tempo",
         "instagram_not_linked": "Nenhuma conta do Instagram está vinculada à Página",
         "currency_not_supported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager.",
-        "other": "Não foi possível criar este anúncio"
+        "other": "Não foi possível criar este anúncio",
+        "pixel_not_available": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel.",
+        "limit_needed": "Esta conta de anúncios usa outra moeda que o seu limite de orçamento diário. Primeiro defina um limite diário na moeda dela. Defina em Campanhas, no menu de três pontos."
       }
     },
     "accounts": {
@@ -25094,7 +25221,8 @@
       "removeBody": "O Bodhinox deixa de atualizá-lo. O público continua na sua conta de anúncios da Meta.",
       "removeAction": "Remover",
       "needsAttention": "Precisa da sua atenção",
-      "others": "Seus outros públicos"
+      "others": "Seus outros públicos",
+      "firstPageOnly": "Isto usa a primeira Página do login do Facebook da conta de anúncios."
     },
     "variant": {
       "title": "Adicionar variante A/B",
@@ -25273,7 +25401,9 @@
         "createHint": "Comece a receber conversas e leads do Facebook e do Instagram.",
         "expired": "O acesso ao Facebook expirou. Resultados e leads não são mais atualizados.",
         "noAccounts": "Esta conta do Facebook ainda não tem conta de anúncios. Crie uma nas configurações do negócio da Meta e atualize a lista.",
-        "noPages": "Esta conta do Facebook ainda não administra nenhuma Página. Crie uma no Facebook e atualize a lista."
+        "noPages": "Esta conta do Facebook ainda não administra nenhuma Página. Crie uma no Facebook e atualize a lista.",
+        "loginsHint": "Todos os logins estão na lista abaixo. Conecte, reconecte ou desconecte por lá.",
+        "perAdHint": "Você escolhe em cada anúncio. Mude o que está conectado na lista abaixo."
       }
     },
     "loading": "Carregando",
@@ -25354,7 +25484,8 @@
       "earlierFailed": "Não foi possível abrir esse anúncio. Tente de novo.",
       "language": "Idioma {id}",
       "sameVideo": "Vídeo do anúncio anterior",
-      "otherCurrency": "Preenchido sem o orçamento, porque estava em outra moeda. Digite o orçamento diário novamente."
+      "otherCurrency": "Preenchido sem o orçamento, porque estava em outra moeda. Digite o orçamento diário novamente.",
+      "salesOff": "Esse anúncio buscava vendas, o que não está disponível agora. O formulário foi preenchido para visitas."
     },
     "leadForm": {
       "title": "Adicionar formulário de leads",
@@ -25567,7 +25698,27 @@
       "edit": "Edição rápida",
       "editDone": "Pronto",
       "run": "Veicular",
-      "inAccount": "As imagens e os anúncios vão para {account}."
+      "inAccount": "As imagens e os anúncios vão para {account}.",
+      "written": {
+        "title": "Anúncios escritos antes",
+        "untitled": "De uma página da web",
+        "open": "Abrir",
+        "openLabel": "Abrir os anúncios de {about}",
+        "deleteLabel": "Excluir os anúncios de {about}",
+        "deleteTitle": "Excluir estes anúncios?",
+        "deleteBody": "Os textos escritos para {about} são excluídos. Os anúncios que você já criou com eles continuam.",
+        "delete": "Excluir",
+        "showAll": "Mostrar todos os {count}",
+        "loadFailed": "Não foi possível carregar os anúncios escritos antes.",
+        "gone": "Estes anúncios foram excluídos nesse meio-tempo.",
+        "notKept": "Não foi possível guardar estes anúncios. Copie o que precisar antes de sair desta página.",
+        "full": "A lista está cheia ({max}), então estes anúncios não são guardados. Exclua alguns para guardar novos."
+      },
+      "pageLink": "Escrever a partir de uma página da web",
+      "pageLabel": "Página da web usada como base",
+      "pageHelp": "O Khaga lê o texto público desta página. Confira o que ele tirou dela.",
+      "pageRemove": "Remover a página da web",
+      "productPhoto": "Usar a foto do produto"
     },
     "chatLeads": {
       "sourceLabel": "De onde vieram os leads",
@@ -30283,6 +30434,7 @@
     },
     "message": {
       "title": "Mensagem",
+      "startsFlow": "Inicia o fluxo “{name}”",
       "textMessage": "Mensagem de texto",
       "yourBusiness": "Sua empresa",
       "empty": "Sem texto de mensagem.",
@@ -30331,10 +30483,26 @@
       "reviewNow": "Agora",
       "willGetIt": "{count, plural, one {pessoa vai receber} other {pessoas vão receber}}",
       "leftOutWindow": "{count, plural, one {# pessoa ficou de fora} other {# pessoas ficaram de fora}}: escreveram há mais de 24 horas",
+      "contentLabel": "O que enviar",
+      "contentText": "Texto",
+      "contentSaved": "Cartão ou botões",
+      "contentFlow": "Iniciar um fluxo",
+      "savedLabel": "Mensagem salva",
+      "savedPick": "Escolha uma mensagem salva",
+      "savedEmpty": "Ainda não há mensagens de cartão ou botões salvas. Salve uma na caixa de entrada, em uma conversa do Instagram.",
+      "flowLabel": "Fluxo",
+      "flowPick": "Escolha um fluxo",
+      "flowEmpty": "Ainda não há nenhum fluxo do Instagram ativo. Publique um primeiro em Fluxos.",
+      "flowHint": "O fluxo começa uma vez para cada pessoa. Quem está em outro fluxo ou falando com sua equipe fica de fora.",
+      "contentsFailed": "Não foi possível carregar suas mensagens salvas e fluxos.",
+      "reviewNoTime": "Escolha um horário",
+      "laterRule": "Verificamos de novo na hora do envio: quem já passou das 24 horas fica de fora.",
+      "outByThen": "{count, plural, one {# pessoa pode ficar de fora: as 24 horas dela terminam} other {# pessoas podem ficar de fora: as 24 horas delas terminam}} antes deste horário, a menos que escrevam de novo.",
       "leftOutRule": "O Instagram só permite mensagens para quem escreveu para você nas últimas 24 horas. Contatos descadastrados ou bloqueados sempre ficam de fora.",
       "countFailed": "Não foi possível contar o público.",
       "counting": "Contando quem vai receber…",
       "instagramNoSchedule": "Campanhas do Instagram são enviadas na hora: a janela de 24 horas fecharia antes de um horário posterior.",
+      "instagramAlreadyMade": "Esta campanha já foi criada em uma tentativa anterior. As mudanças feitas depois não estão nela: confira a mensagem e o horário.",
       "sendNow": "Enviar agora",
       "instagramReach": "pessoas escreveram nas últimas 24 horas e vão receber",
       "templateNotApproved": "Esse modelo ainda não foi aprovado, então não pode ser usado em uma campanha.",

@@ -13,6 +13,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
 import type { TemplateDraftInput } from '@/components/templates/types';
 import { cn } from '@/lib/utils';
+import { storedInstagramContent } from '@/lib/broadcasts/instagram-content-flag';
 import { InstagramPhonePreview } from './instagram-phone-preview';
 import { SmsPreview, storedSmsText } from './sms/sms-preview';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
@@ -49,6 +50,8 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
   const t = useTranslations('Campaigns.message');
   const tAb = useTranslations('Campaigns.abTest');
   const instagram = broadcast.channel === 'instagram', sms = broadcast.channel === 'sms';
+  // Backlog 69: a saved message, or the flow it starts, instead of a text.
+  const content = instagram ? storedInstagramContent(broadcast.template_variables) : null;
   const [versionId, setVersionId] = useState<string | null>(null);
   const version = versions?.find((v) => v.id === versionId) ?? versions?.[0];
   const { template_name: name, template_language: language, template_variables: variables } = version ?? broadcast;
@@ -80,7 +83,8 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
       {sms ? (
         <SmsPreview sender={null} text={storedSmsText(variables, { customField: t('customField'), stopLink: t('stopLink') })} emptyLabel={t('empty')} />
       ) : instagram ? (
-        <InstagramPhonePreview text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
+        <InstagramPhonePreview text={broadcast.message_text ?? ''} emptyLabel={content?.kind === 'flow' ? t('startsFlow', { name: content.name }) : t('empty')}
+          saved={content && content.kind !== 'flow' ? content.payload : undefined} />
       ) : (
         <TemplatePhonePreview
           empty={current
@@ -93,7 +97,7 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
           } : null}
         />
       )}
-      <small className="max-w-full truncate text-xs text-muted-foreground">{sms ? t('sms') : instagram ? t('textMessage') : name}</small>
+      <small className="max-w-full truncate text-xs text-muted-foreground">{sms ? t('sms') : instagram ? content?.name ?? t('textMessage') : name}</small>
     </section>
   );
 }

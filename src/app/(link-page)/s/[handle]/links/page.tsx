@@ -1,9 +1,11 @@
+import type { CSSProperties } from 'react';
 import type { Metadata, ResolvedMetadata, ResolvingMetadata } from 'next';
 import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
 import { LinkPageGallery } from '@/components/shop-public/link-page-gallery';
+import { LINK_BUTTON_CLASSES, linkEdge, LinkPageVideo, videoTheme } from '@/components/shop-public/link-page-look';
 import { getStandaloneLinkPage } from '@/components/shop-public/load';
 import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
@@ -47,6 +49,7 @@ export async function generateMetadata({ params }: Props, parent: ResolvingMetad
  * fix-h, same switch: where no shop is open or locked, the page a workspace published by itself (no Visit shop, no products). It sits
  * in the (link-page) route group so its own layout, not the shop's, decides the frame.
  * Switch off: the page exactly as before.
+ * Backlog 297: the look of the links and a video behind the page, only while the loader gives them (PAGE_DESIGN_ENABLED).
  * Backlog 302: the page's own gallery under the links, only while the loader gives one (LINK_PAGE_GALLERY_ENABLED).
  */
 export default async function ShopLinksPage({ params }: Props) {
@@ -60,12 +63,14 @@ export default async function ShopLinksPage({ params }: Props) {
   const locale = await getLocale();
   const { shop } = page;
   const extras = v2 ? page.extras : undefined;
-  const linkClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
+  const video = page.design?.video, { layout } = video ? videoTheme(shop.theme) : shop.theme;
+  const look = page.design?.buttons;
+  const linkClass = look ? LINK_BUTTON_CLASSES[look] : 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
   const shopClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]';
   const onShopHost = extras?.formKey ? (await foreignPageHost()) !== null : false;
   // Through a preview link everything is looked at and nothing is sent.
   const looking = extras?.formKey ? (await previewVisit(handle)) !== null : false;
-  return (
+  const body = (
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6 py-4 text-center">
       {shop.logoUrl
         // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
@@ -73,13 +78,12 @@ export default async function ShopLinksPage({ params }: Props) {
         : null}
       <h1 className={`text-2xl font-semibold ${css.heading}`}>{shop.name}</h1>
       {page.bio && <p className="whitespace-pre-line opacity-80">{page.bio}</p>}
-      <ul className="flex w-full flex-col gap-3">
+      <ul className="flex w-full flex-col gap-3" style={look === 'shadow' ? { '--link-edge': linkEdge(shop.theme, !!video) } as CSSProperties : undefined}>
         {page.links.map((link) => (
           <li key={link.url + link.label}>
             {v2
               ? <LinkPageAnchor href={goPath(handle, linkKey(link.url))} external className={linkClass}>{link.label}</LinkPageAnchor>
-              : <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"
-                  className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
+              : <a href={link.url} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
                   {link.label}
                 </a>}
           </li>
@@ -111,9 +115,9 @@ export default async function ShopLinksPage({ params }: Props) {
       {!standalone && page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
           <h2 id="featured-heading" className={`mb-3 text-lg font-semibold ${css.heading}`}>{t('featured')}</h2>
-          <ProductGrid columns={3} look={shop.theme.layout.look}>
+          <ProductGrid columns={3} look={layout.look}>
             {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
-              layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from'), ...buttonLabels(ts as unknown as ShopT, shop.theme.layout) }}
+              layout={layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from'), ...buttonLabels(ts as unknown as ShopT, layout) }}
               {...(v2 ? { trackedHref: goPath(handle, productKey(p.id)) } : {})} />)}
           </ProductGrid>
         </section>
@@ -127,4 +131,5 @@ export default async function ShopLinksPage({ params }: Props) {
       )}
     </div>
   );
+  return video ? <LinkPageVideo src={video} phones={page.design?.phones === true} theme={shop.theme} labels={{ pause: ts('backVideo.pause'), play: ts('backVideo.play') }}>{body}</LinkPageVideo> : body;
 }

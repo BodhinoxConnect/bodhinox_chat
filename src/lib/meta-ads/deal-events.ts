@@ -19,8 +19,8 @@ export const DEAL_BATCH = 500;
 
 export async function handleDealEventsJob(accountId: string, now: Date = new Date()): Promise<{ leads: number; purchases: number }> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const [conn] = await tx.$queryRaw<{ on: boolean }[]>`SELECT capi_enabled AND capi_deal_events AS on FROM meta_ad_connections
-      WHERE account_id=${accountId}::uuid AND status='active' LIMIT 1`;
+    const [conn] = await tx.$queryRaw<{ on: boolean }[]>`SELECT bool_or(capi_enabled AND capi_deal_events) AS on FROM meta_ad_connections
+      WHERE account_id=${accountId}::uuid AND status='active'`;
     if (!conn?.on) return { leads: 0, purchases: 0 };
     const since = new Date(now.getTime() - DEAL_LOOKBACK_HOURS * 3_600_000);
     const deals = await tx.$queryRaw<{ id: string; contact_id: string; status: string; value: string | null; currency: string | null;

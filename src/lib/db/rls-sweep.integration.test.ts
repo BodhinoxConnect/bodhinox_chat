@@ -503,6 +503,17 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ forced: true, policies: ["worker_all"], scoped: true, can_use: ["bodhinox_worker"] }]);
   });
 
+  it("[TEN-01] covers the confirmations of prepared sends (backlog 290): forced RLS, the worker role only", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%' AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app_account_id()%')
+          FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT array_agg(r ORDER BY r) FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r
+          WHERE has_any_column_privilege(r, c.oid, 'SELECT,INSERT,UPDATE') OR has_table_privilege(r, c.oid, 'DELETE,TRUNCATE')) AS can_use
+      FROM pg_class c WHERE c.oid = 'api_send_confirmations'::regclass`);
+    expect(rows).toEqual([{ forced: true, scoped: true, can_use: ["bodhinox_worker"] }]);
+  });
+
   it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

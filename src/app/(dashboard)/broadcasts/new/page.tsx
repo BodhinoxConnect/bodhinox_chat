@@ -25,7 +25,9 @@ import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignFallback, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
+import { createInstagramCampaign, fetchInstagramContents, deleteCampaignDraft, fetchCampaignFallback, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise, type InstagramContentChoice, type InstagramContents } from '@/lib/broadcasts/campaign-client';
+import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import { costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
@@ -97,7 +99,8 @@ function NewBroadcastWizard() {
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
   const locale = useLocale();
-  const { timeZone: workspaceZone } = useWorkspaceTime();
+  const { timeZone: workspaceZone, loaded: zoneLoaded } = useWorkspaceTime();
+  const plan = usePlan();
   const { data: channelState } = useWorkspaceChannels();
   const enabled = channelState?.enabled ?? ['whatsapp'];
   const { createAndSendBroadcast, isProcessing } = useBroadcastSending();
@@ -130,6 +133,13 @@ function NewBroadcastWizard() {
   const [nameEdited, setNameEdited] = useState(false);
   const [text, setText] = useState('');
   const [igSending, setIgSending] = useState(false);
+  // Backlog 69: a saved message or a flow instead of the text, and a later time. Nothing of it while the server has it switched off.
+  const igExtras = personalise?.instagramContent === true;
+  // Its own id: one that a WhatsApp campaign of this wizard may already have would be refused.
+  const [igRequestId] = useState(() => crypto.randomUUID());
+  const [igContent, setIgContent] = useState<InstagramContentChoice | null>(null);
+  const [igOptions, setIgOptions] = useState<InstagramContents | 'failed' | null>(null);
+  const loadIgOptions = useCallback(() => { setIgOptions(null); void fetchInstagramContents().then(setIgOptions, () => setIgOptions('failed')); }, []);
   // Product templates (backlog 75): the names seen in the picker, for the choice and the preview.
   const [productNames, setProductNames] = useState<Record<string, string>>({});
   const addProductNames = useCallback((names: Record<string, string>) => setProductNames((known) => ({ ...known, ...names })), []);
@@ -202,6 +212,12 @@ function NewBroadcastWizard() {
     setHeaderMediaUrlB('');
     setSendExtrasB({});
   }, [refusalB]);
+  useEffect(() => { if (igExtras && channel === 'instagram') loadIgOptions(); }, [igExtras, channel, loadIgOptions]);
+  const igChosen = igExtras ? igContent : null;
+  const igLoaded = igOptions === 'failed' ? null : igOptions;
+  const igSaved = igChosen?.type === 'template' ? igLoaded?.templates.find((item) => item.id === igChosen.id) : undefined;
+  const igFlow = igChosen?.type === 'flow' ? igLoaded?.flows.find((item) => item.id === igChosen.id) : undefined;
+  const igScheduled = later && scheduleAt && zoneLoaded ? scheduleLocalToUtc(scheduleAt, workspaceZone) : null;
   const draftId = editingDraft && fromId && UUID.test(fromId) ? fromId : null;
 
   // An Instagram-only workspace starts on Instagram (and a WhatsApp-only one on WhatsApp),
@@ -331,6 +347,7 @@ function NewBroadcastWizard() {
       setNameEdited(true);
       setChannel(prefill.channel);
       setText(prefill.text);
+      setIgContent(prefill.content);
       setAudience(prefill.audience);
       setVariables(prefill.variables);
       setSendExtras(prefill.sendExtras);
@@ -479,8 +496,11 @@ function NewBroadcastWizard() {
   async function handleInstagramSend() {
     setIgSending(true);
     try {
-      const id = await createInstagramCampaign({ name: name.trim(), text, audience });
+      const { id, duplicate } = await createInstagramCampaign({ name: name.trim(), text: igChosen ? '' : text, audience,
+        ...(igExtras ? { clientRequestId: igRequestId, ...(igChosen ? { content: igChosen } : {}), ...(later && igScheduled ? { scheduledAt: igScheduled.toISOString() } : {}) } : {}) });
       await retireDraft().catch(() => undefined);
+      // The answer to an earlier try got lost. A new request id would send to everybody twice, so that campaign opens, and what it does not have is said.
+      if (duplicate) toast.info(tc('wizard.instagramAlreadyMade'));
       router.push(`/broadcasts/${id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('broadcastFailed'));
@@ -789,12 +809,15 @@ function NewBroadcastWizard() {
             />
           )}
           {step === 'message' && (
-            <InstagramMessageStep text={text} onTextChange={setText} onNext={() => go('review')} onBack={() => go('audience')} />
+            <InstagramMessageStep text={text} onTextChange={setText} content={igExtras ? { value: igContent, onChange: setIgContent, options: igOptions, onRetry: loadIgOptions } : undefined} onNext={() => go('review')} onBack={() => go('audience')} />
           )}
           {step === 'review' && (
             <InstagramReviewStep
               name={name}
               onNameChange={changeName}
+              sends={igSaved?.name ?? igFlow?.name}
+              time={igExtras ? { later, at: scheduleAt, scheduled: igScheduled, timeZone: zoneLoaded ? workspaceZone : null, allowed: planAllows(plan, 'campaign_scheduling'),
+                onChange: (time) => { setLater(time.later); setScheduleAt(time.at); } } : undefined}
               audience={audience}
               audienceLabel={audienceLabel}
               sending={igSending}
@@ -807,7 +830,8 @@ function NewBroadcastWizard() {
 
       <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="lg:sticky lg:-top-5 lg:-mt-5 lg:self-start lg:col-start-2 lg:row-start-1 lg:row-end-4 min-[75rem]:col-start-3 min-[75rem]:row-end-3">
         {channel === 'instagram' ? (
-          <InstagramPhonePreview text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
+          <InstagramPhonePreview text={igChosen ? '' : text} sampleName={sample.contact?.name || tc('wizard.sampleName')} saved={igSaved?.payload}
+            emptyLabel={igFlow ? tc('message.startsFlow', { name: igFlow.name }) : igChosen ? tc(igChosen.type === 'flow' ? 'wizard.flowPick' : 'wizard.savedPick') : tc('wizard.previewEmpty')} />
         ) : (
           <TemplatePhonePreview
             template={preview}

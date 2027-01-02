@@ -489,11 +489,11 @@ describe('the sheet', () => {
   it('copies a file from the library', async () => {
     await sheet();
     h.fetch.mockResolvedValue(answer({ media: { id: 'm9', mediaKind: 'picture', width: 800, height: 800 } }, 201));
-    field().onPick({ id: 'lib1', url: '/m/lib1', kind: 'image', filename: 'cup.png', content_type: 'image/png' });
+    field().onPick({ id: 'lib1', url: '/m/lib1', kind: 'image', filename: 'cup.png', content_type: 'image/png', byte_size: 1 });
     await settle();
     expect(calls()).toEqual([{ url: '/api/instagram/posts/media', method: 'POST', body: { library_media_id: 'lib1' } }]);
     expect(field().files[0]).toMatchObject({ id: 'm9', width: 800 });
-    field().onPick({ id: 'lib2', url: '/m/lib2', kind: 'document', filename: 'a.pdf', content_type: 'application/pdf' });
+    field().onPick({ id: 'lib2', url: '/m/lib2', kind: 'document', filename: 'a.pdf', content_type: 'application/pdf', byte_size: 1 });
     await settle();
     expect(field().problems).toEqual([{ name: 'a.pdf', code: 'unsupported_type' }]);
   });

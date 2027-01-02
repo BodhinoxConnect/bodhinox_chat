@@ -16,8 +16,24 @@ describe('parseAdCreateInput', () => {
       countries: ['IN', 'AE'], ageMin: 18, ageMax: 65, genders: [], primaryText: 'Chat with us', headline: null, description: null,
       linkUrl: null, leadFormId: null, ctaType: 'WHATSAPP_MESSAGE', imageHash: base.imageHash, imageUrl: null, whatsappNumber: null,
       welcomeMessage: null, publish: true, audienceIds: [], excludedAudienceIds: [],
-      format: 'image', videoId: null, cards: null, placements: [], interests: [], places: [], locales: [], bidCapMinor: null, pageId: null,
+      format: 'image', videoId: null, cards: null, placements: [], interests: [], places: [], locales: [], bidCapMinor: null, pageId: null, sales: null,
     });
+  });
+
+  it('takes a pixel and an event only on a website ad, and never turns a wrong one into visits', () => {
+    const website = { kind: 'website', linkUrl: 'https://example.com', ctaType: 'SHOP_NOW' };
+    const sales = { pixelId: '77', event: 'PURCHASE' };
+    expect(parse({ ...website, sales: { ...sales, other: 1 } })!.sales).toEqual(sales);
+    expect(parse({ ...website, sales: null })!.sales).toBeNull();
+    // Meta keeps Lead for the Leads objective.
+    for (const wrong of [{ ...sales, event: 'LEAD' }, { ...sales, pixelId: 'abc' }, { pixelId: '77' }, { event: 'PURCHASE' }, 'PURCHASE', {}]) {
+      expect(parse({ ...website, sales: wrong }), JSON.stringify(wrong)).toBeNull();
+    }
+    expect(parse({ sales })).toBeNull();
+    // WhatsApp Status stays a place for visits only, until a live test has shown it works with sales.
+    expect(parse({ ...website, sales, placements: ['facebook', 'whatsapp_status'] })).toBeNull();
+    expect(parse({ ...website, sales, placements: ['facebook'] })!.sales).toEqual(sales);
+    expect(parse({ ...website, placements: ['facebook', 'whatsapp_status'] })).not.toBeNull();
   });
 
   it('starts a past start now and needs an end at least a day after the start', () => {

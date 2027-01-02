@@ -9,7 +9,7 @@
 // number; Meta takes no other number). The new form is then chosen for the ad.
 // Three steps (questions, privacy, thank-you) beside a live phone preview.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Briefcase, Building2, Check, Loader2, Mail, MapPin, Phone, Plus, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -17,6 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OptionSelect } from '@/components/ui/option-select';
+import type { MetaAdsStatus } from '@/components/settings/use-meta-connection';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
@@ -38,10 +40,14 @@ export const LEAD_TERMS = 'https://www.facebook.com/legal/leadgen/tos';
 const optionsOk = (options: string[]) =>
   options.every((o) => o.trim()) && new Set(options.map((o) => o.trim().toLowerCase())).size === options.length;
 
-export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null }: {
+export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null, target, choosePage = false }: {
   open: boolean; onOpenChange: (open: boolean) => void; onCreated: (form: { id: string; name: string }) => void;
   /** For the preview only. */
   pageName?: string | null;
+  /** The Page it is made on and an ad account of its login; else the first login's first Page. */
+  target?: { adAccountId: string; pageId: string };
+  /** Several logins are on: ask here which connected Page. */
+  choosePage?: boolean;
 }) {
   const t = useTranslations('Ads.leadForm');
   const tc = useTranslations('Ads.create');
@@ -59,6 +65,26 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
   const [button, setButton] = useState<LeadFormButton>('none');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pages, setPages] = useState<{ adAccountId: string; pageId: string; name: string | null }[]>([]);
+  const [pageChoice, setPageChoice] = useState('');
+  useEffect(() => {
+    if (!open || !choosePage) return;
+    let live = true;
+    authFetch('/api/meta-ads/status', { cache: 'no-store' })
+      .then(async (res) => { if (!res.ok) throw new Error(); return (await res.json()) as MetaAdsStatus; })
+      .then((status) => {
+        if (!live || !status.enabled) return;
+        setPages((status.pages ?? []).flatMap((p) => {
+          const login = status.connections?.find((c) => c.id === p.connectionId);
+          return login?.status === 'active' && login.adAccountId ? [{ adAccountId: login.adAccountId, pageId: p.pageId, name: p.name }] : [];
+        }));
+      })
+      .catch(() => { /* then the first login's first Page, as the server does without a choice */ });
+    return () => { live = false; };
+  }, [open, choosePage]);
+  const page = pages.find((p) => p.pageId === pageChoice) ?? pages[0];
+  const where = target ?? (page && { adAccountId: page.adAccountId, pageId: page.pageId });
+  const shownPageName = !target && page ? page.name : pageName;
 
   const privacyOk = HTTPS.test(privacyUrl.trim());
   const websiteOk = HTTPS.test(websiteUrl.trim());
@@ -100,7 +126,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
       const res = await authFetch('/api/meta-ads/leadforms', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(), questions, privacyUrl: privacyUrl.trim(),
+          ...where, name: name.trim(), questions, privacyUrl: privacyUrl.trim(),
           customQuestions: custom.map((c) => (c.options ? { label: c.label.trim(), options: c.options.map((o) => o.trim()) } : c.label.trim())),
           ...(higherIntent ? { higherIntent: true } : {}),
           ...(intro ? { intro: { title: intro.title.trim(), text: intro.text.trim() } } : {}),
@@ -129,6 +155,12 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
 
   const questionsStep = (
     <div className="space-y-3">
+      {!target && pages.length > 1 && (
+        <div className="space-y-1">
+          <Label htmlFor="lead-form-page">{tc('page')}</Label>
+          <OptionSelect id="lead-form-page" value={page.pageId} onValueChange={setPageChoice} options={pages.map((p) => ({ value: p.pageId, label: p.name ?? p.pageId }))} />
+        </div>
+      )}
       <div className="space-y-1">
         <Label htmlFor="lead-form-name">{t('name')}</Label>
         <Input id="lead-form-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} />
@@ -329,7 +361,7 @@ export function LeadFormDialog({ open, onOpenChange, onCreated, pageName = null 
           )}
           bodyRef={bodyRef} label={t(`steps.${step}`)}
           preview={(
-            <LeadFormPreview step={step} pageName={pageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
+            <LeadFormPreview step={step} pageName={shownPageName} questions={questions} custom={custom} intro={intro} higherIntent={higherIntent} privacyText={privacyText}
               thankYouTitle={thankYouTitle} thankYou={thankYou} button={button} />
           )}>
           {step === 'questions' ? questionsStep : step === 'privacy' ? privacyStep : thanksStep}

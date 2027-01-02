@@ -33,6 +33,7 @@ import { LiveBeacon } from './live-beacon';
 import { PromoBar } from './promo-bar';
 import { ReferralCapture } from './referral-capture';
 import { str } from './section-kit';
+import { OwnFontFace } from './own-font-face';
 import { SHOP_FONT_CLASSES } from './shop-fonts';
 import { HEADING_LEVELS, TEXT_LEVELS, type ShopDesign } from '@/lib/commerce/shop-design';
 import type { SectionContext } from './section-kit';
@@ -349,6 +350,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(design)}${font.sub ? ` ${css.subFont}` : ''}${font.accent ? ` ${frame.accentFont}` : ''}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>
+      <OwnFontFace url={imageOf(shop.theme.ownFont?.file ?? null)} />
       <a href="#shop-main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[var(--shop-radius)] focus:bg-[var(--shop-surface)] focus:px-4 focus:py-3 focus:text-sm focus:font-medium">{t('skipToContent')}</a>
       {/* One bar above the header: the rotating lines when they are on, else the announcement. */}
       {promo ? <PromoBar lines={promo} base={base} arrows={shop.modules?.promo_bar?.settings.arrows === 'yes'} seconds={design?.news?.seconds} /> : shop.theme.announcement && (

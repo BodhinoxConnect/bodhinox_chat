@@ -18,7 +18,7 @@ const run = (strings: TemplateStringsArray, ...values: unknown[]) => {
 const tx = { $queryRaw: run, $executeRaw: (s: TemplateStringsArray, ...v: unknown[]) => run(s, ...v).then(() => 1) };
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, op: (t: typeof tx) => unknown) => op(tx) }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => tx }));
-vi.mock('./connection', () => ({ loadActiveConnectionTx: async () => h.connection }));
+vi.mock('./connection', async (orig) => ({ markLoginInvalidTx: (await orig<typeof import('./connection')>()).markLoginInvalidTx, forEachActiveConnection: async (_account: string, work: (c: unknown) => Promise<void>) => { if (h.connection) await work(h.connection); } }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   listCampaigns: vi.fn(async () => [{ id: '10', name: 'C', status: 'ACTIVE', objective: null }]),

@@ -9,10 +9,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
+import { OwnFontFace } from "@/components/shop-public/own-font-face";
 import { SHOP_FONT_CLASSES } from "@/components/shop-public/shop-fonts";
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import { underHeader } from "./builder-pages";
+import { withoutPageDesign } from "@/lib/commerce/page-design-config";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { currentTheme, SHOP_THEMES, type ShopThemeIndustry, type ShopThemePreset } from "@/lib/commerce/shop-theme-library";
@@ -91,7 +93,7 @@ export function useShopPreview(view: ThemeEditorView) {
     const contextOf = (doc: ShopDocument, samples?: ShopThemePreset): SectionContext => {
       const sampled = !!samples && (!ownProducts || !preview.categories.length);
       return {
-        base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme: resolveTheme(doc.template, doc.theme), currency: preview.currency, locale,
+        base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme: resolveTheme(doc.template, view.pageDesign ? doc.theme : withoutPageDesign(doc.theme)), currency: preview.currency, locale,
         products: samples && !ownProducts ? sampleProducts(samples.industry) : preview.products, categories: sampled ? categoryNames : preview.categories,
         tree: sampled ? categoryNames.map((c) => ({ ...c, parentId: null })) : preview.tree,
         collections: Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])),
@@ -111,6 +113,7 @@ export function useShopPreview(view: ThemeEditorView) {
         const items = preset ? shown.items.map((item) => (item.kind === "product" ? { product, ...item } : item)) : shown.items;
         return (
           <div style={{ ...themeCssVars(ctx.theme), fontFamily: "var(--shop-font-body)" } as CSSProperties} className={`@container bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}`}>
+            <OwnFontFace url={image(ctx.theme.ownFont?.file ?? null)} />
             {/* A section with its own band fills the picture; the others keep a margin. */}
             <div className="mx-auto max-w-[var(--shop-width)] px-4 py-6 [--shop-lead:-1.5rem] [--shop-tail:-1.5rem]"><ShopSectionsView sections={[drawnSection({ ...shown, items, hidden: false }, ctx.theme.colors)]} ctx={ctx} /></div>
           </div>

@@ -96,7 +96,7 @@ curl -X POST https://your-crm.example.com/api/v1/token \
 ## Scopes
 
 A key can do only what its scopes allow — independent of who created
-it. Grant the minimum.
+it, except for the [account reports](#get-apiv1numbershealth). Grant the minimum.
 
 | Scope                | Allows                                   |
 | -------------------- | ---------------------------------------- |
@@ -115,16 +115,114 @@ it. Grant the minimum.
 | `lists:write`        | Add and remove list members              |
 | `media:read`         | Download the files of messages           |
 | `media:write`        | Upload files to send, and delete them    |
+| `health:read`        | Read the quality and limit of numbers    |
+| `charges:read`       | Read what WhatsApp messages cost         |
+| `usage:read`         | Read the plan, its limits and AI credits |
+| `deals:read`         | List pipelines and read their numbers    |
 
 While calling is turned off for the installation, a new key cannot be given
 `calls:read` or `calls:write`; keys that already have them keep them. The
 same holds for the four `lists:` and `media:` scopes while the server has
 `API_V1_EXTRAS_ENABLED` off; the routes that use them, and the bulk contact
-update, then answer `404`. An existing key never gains a scope by itself:
+update, then answer `404`. The scopes `health:read`, `charges:read`,
+`usage:read` and `deals:read` and their routes need `API_V1_REPORTS_ENABLED`
+in the same way. An existing key never gains a scope by itself:
 create a new key to get one.
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
+
+## Access levels
+
+Settings offers these only with `API_KEY_ACCESS_LEVELS_ENABLED=true`. An
+access level is a ceiling on top of the scopes, chosen when the key is
+created and meant for AI assistants: a key never gets more than its scopes.
+A key without a level, also every older key, is bound by its scopes alone.
+Above its level a key gets `403 forbidden`. `GET /api/v1/me` shows the level
+as `key.access_level`. Once a key has a level it always counts, also when the
+switch is turned off.
+
+| Route (with its scope) | Read only | Prepare | Send after confirmation |
+|---|---|---|---|
+| every `GET`, `POST /contacts/lookup`, `POST /token` | yes | yes | yes |
+| `POST /messages/prepare`, `/conversations/{id}/messages/prepare`, `/broadcasts/prepare` | no | yes | yes |
+| `POST /contacts`, `/contacts/bulk`, `PATCH /contacts/{id}`, `POST` and `DELETE /contacts/{id}/tags`, `POST /lists/{id}/contacts`, `POST /media`, `DELETE /media/{id}` (a changed contact, tag or list can start an automation or campaign that sends) | no | no | yes, without a confirmation |
+| `POST`, `PATCH` and `DELETE /webhooks` (they decide where customer events go) | no | no | yes |
+| `POST /messages`, `/conversations/{id}/messages`, `/broadcasts` | no | no | with a confirmation |
+| `POST /broadcasts/{id}/recipients`, `/contacts/{id}/flows`, `/calls/permissions/request` (they send and have no preview) | no | no | no |
+
+### Sending in two steps
+
+1. `POST` the body of the send to the same path with `/prepare` at the end.
+   Nothing is sent, no contact is created. The answer has a `preview`, a
+   `confirmation` and `expires_at` (10 minutes).
+2. Show the preview to a person. Then `POST` the same body, plus
+   `"confirmation": "confirm_…"`, to the path without `/prepare`.
+
+```json
+{
+  "data": {
+    "preview": {
+      "name": "July promo",
+      "from_phone_number_id": "1234567890",
+      "template": { "name": "promo_july", "language": "en_US", "category": "Marketing" },
+      "example_text": "Hi Jane, …",
+      "people": 2,
+      "left_out": {
+        "total": 1, "invalid_number": 1, "duplicate": 0, "opted_out_or_blocked": 0,
+        "listed": [{ "to": "12345", "reason": "invalid_number" }]
+      },
+      "estimated_cost": { "currency": "INR", "amount_minor": 176, "people_without_price": 0 }
+    },
+    "confirmation": "confirm_…",
+    "expires_at": "2027-01-01T10:10:00.000Z"
+  }
+}
+```
+
+`listed` holds at most 100 people; the counts hold all. `estimated_cost` is
+the campaign page's estimate in minor units (176 = ₹1.76), `null` without a
+price. The preview of a message has `to`, `from_phone_number_id`, `type`,
+`text`, `media_url`, `filename`, `template`, `interactive`,
+`reply_to_message_id` and `name`. `template` holds all that is sent with the
+text: `header` (its text, or the `media_url` of the picture), `footer`,
+`buttons` with their full links and codes, `cards` and `offer`; it is the same
+for a campaign. The preview of a reply in a chat names the person (`to`) and
+the sending number or Instagram account (`from`). The person's name and full
+number are shown only to a key that also has the scope `contacts:read`; any
+other key gets the first letter and the last 4 digits:
+`{ "contact_id": "…", "name": "A.", "phone": "…3210" }`.
+
+A confirmation works once, for this key and exactly this request. A repeated
+call with it never sends a second time. Until `expires_at` it gets the first
+answer; after that a repeat for a message or reply gets `confirmation_used`,
+and one for a campaign that was started still gets the first answer.
+Refusals (`409`):
+
+- `confirmation_required`: this key needs the prepare step. Nothing was sent.
+- `confirmation_invalid`: unknown, expired, of another key, or the request
+  differs from the prepared one. An unknown one may have been used long ago:
+  check whether it was sent before you prepare it again.
+- `preview_changed`: the template, the sending number or the people are not
+  those of the preview any more. Prepare it again.
+- `confirmation_used`: already used, and the first answer is no longer given (it
+  expired since, the contact was erased, or a person marked an unclear send as
+  sent). The message may have
+  been sent: check that before you prepare it again.
+- `delivery_uncertain` (also `502`): the message may have been delivered or is
+  being sent now. Check the conversation; do not prepare it again blindly. A
+  repeat also gets this after a person marked the send as not sent in the app:
+  it is then answered from the chat. A list or buttons with a picture, file or
+  place before it can go out in part: when Meta refuses the rest, that is unclear
+  too, as the first part arrived.
+
+After any other error of the first call of a message send nothing was sent, and a
+repeat before `expires_at` gets that same answer: prepare it again. `401`, `403`, `429` or `500` to a
+repeat says nothing about the first call: repeat it with the same confirmation.
+Used confirmations are kept for 30 days, unused ones for a day.
+
+A key without a level may use the two steps too, while the switch is on; then
+the confirmation counts in the same way. Otherwise `/prepare` is `404` for it.
 
 ## Response envelope
 
@@ -155,6 +253,11 @@ may be reworded.
 While the installation has `API_LOGS_ENABLED=true`, every response
 carries an `X-Request-Id` header. It is always made by the server (one
 you send is ignored); quote it when you ask for support.
+
+With access levels on, each line also says in words what was asked for and how
+it ended ("Send a message · Refused"). The log keeps only the status, so a
+message send with `409` reads "Refused or unclear" and one with `500` or `502`
+"Unclear": it may have been sent, check the conversation.
 
 Admins then see the past 30 days of calls in **Settings → API keys**, at
 most the newest 100,000 per workspace: time, key, method, route template
@@ -280,7 +383,8 @@ Domain error codes beyond the table above: `whatsapp_not_configured`
 the 24-hour customer service window, which opens only when the customer
 writes; send an approved template instead; nothing is sent to Meta),
 `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
+send; of a list or buttons with a picture, file or place before it, that first
+part may have arrived), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
 a marketing template was lost, so it may or may not have been sent; it is
 listed under Needs review in the app and is never sent again by itself, so
 check with the customer before sending again (no message is stored); only possible when optimised marketing
@@ -489,6 +593,99 @@ The workspace's WhatsApp numbers. Scope: `messages:send` or
 ```json
 { "id": "…", "display_phone_number": "15550100000", "display_name": "Example Store", "status": "connected", "is_default": true, "quality_rating": "GREEN", "created_at": "…" }
 ```
+
+### `GET /api/v1/numbers/health`
+
+How each WhatsApp number is doing. Scope: `health:read`. Needs
+`API_V1_REPORTS_ENABLED`, like the next four; `404` without it. These are
+the results of the last health check (`checked_at`; about every six hours).
+Calling this route does not ask Meta again.
+
+```json
+{ "data": [{
+  "id": "…", "display_name": "Example Store", "display_phone_number": "15550100000", "is_default": true,
+  "status": "connected", "needs_reconnect": false, "quality_rating": "GREEN",
+  "sending_limit": { "unlimited": false, "per_day": 10000 },
+  "name_status": "APPROVED", "account_review_status": "APPROVED", "payment_method_status": "added",
+  "checked_at": "…"
+}] }
+```
+
+`quality_rating` is `GREEN`, `YELLOW`, `RED` or `UNKNOWN`. `sending_limit` is
+`null` while Meta has not reported one.
+
+### `GET /api/v1/charges`
+
+What the workspace's WhatsApp messages cost at Meta, as on Analytics >
+Spend. Scope: `charges:read`. Give `preset` (`7d`, `30d`, `90d`,
+`this_month`, `last_month`, …) or `from` and `to` (`YYYY-MM-DD`). Of a
+longer period only the last 366 days are read; `from` in the answer says so. Also `404` while the spend report is off for the installation.
+
+```json
+{ "data": {
+  "from": "2026-12-01", "to": "2026-12-31", "approximate": true,
+  "totals": [{ "currency": "INR", "charged_messages": 1200, "free_messages": 340, "amount": 981.4, "messages_without_amount": 0 }],
+  "months": [{ "month": "2026-12", "complete": true, "currency": "INR", "…": "…" }],
+  "countries": [{ "country": "IN", "…": "…" }],
+  "categories": [{ "category": "marketing", "…": "…" }],
+  "numbers": [{ "id": "…", "display_name": "Example Store", "…": "…" }],
+  "incomplete": true, "no_amounts": false, "days_not_read_yet": 2, "days_never_read": 0, "newest_days_can_change": true,
+  "incomplete_days": [], "numbers_incomplete_days": [], "numbers_days_not_read_yet": 0, "own_numbers_only": false,
+  "last_read_at": "…"
+} }
+```
+
+The amounts are Meta's approximate figures, never an invoice. Each currency is
+its own line. `amount` is `null` when Meta sent none; `messages_without_amount`
+counts messages that are missing in it. `incomplete` is `true` when the totals
+miss days or amounts: say so wherever you show them. The fields after it say
+why, as the notes on the screen do (`no_amounts`: a partner pays Meta, so there
+are none; `own_numbers_only`: on some days only this workspace's own numbers
+count). The `numbers_…` fields are only about the split by number. A number with `id` `null` holds what
+could not be split by number. Meta reports no account balance, so there is none
+here.
+
+### `GET /api/v1/usage`
+
+The workspace's plan, what it allows and what is used, and this month's AI
+credits. Scope: `usage:read`. A limit of `null` is unlimited.
+
+```json
+{ "data": {
+  "plan": { "id": "growth", "name": "Growth", "status": "active", "trial_ends_at": null, "current_period_end": "…", "cancel_at_period_end": false },
+  "features": { "api_access": true }, "limits": { "ai_messages": 1500 }, "usage": { "ai_messages": 210 },
+  "ai": {
+    "period_start": "…", "resets_at": "…",
+    "credits": { "used": 210, "plan": 1000, "packs": 500, "limit": 1500, "runs_out_at": null },
+    "tokens": { "used": 81000, "limit": null, "runs_out_at": null },
+    "by_feature": { "…": { "calls": 12, "tokens": 9000 } }
+  }
+} }
+```
+
+### `GET /api/v1/pipelines` and `GET /api/v1/pipelines/{id}`
+
+The sales pipelines (`id`, `name`, `created_at`; [paginated](#pagination)),
+and the numbers of one. Scope: `deals:read`. No deal or contact is listed.
+
+```json
+{ "data": {
+  "id": "…", "name": "Sales",
+  "open": { "count": 12, "totals": [{ "currency": "INR", "count": 12, "total": 240000 }] },
+  "won": { "count": 5, "totals": [], "this_month": 2 },
+  "lost": { "count": 3, "totals": [], "this_month": 1 },
+  "win_rate": 63,
+  "weighted_open": [{ "currency": "INR", "count": 12, "total": 96000 }],
+  "stages": [{ "id": "…", "name": "New", "position": 0, "open_count": 7, "open_totals": [] }]
+} }
+```
+
+**Whose key it is counts for these five routes.** `charges` and `usage` are
+for owners and admins: they answer `403` when the person who created the key
+is no longer one, or has left. The pipeline routes answer `403` when that
+person's role gives no access to deals. `charges`, `usage` and
+`pipelines/{id}` together allow 30 calls a minute per key, beside the key's own
+limit.
 
 ### `POST /api/v1/contacts/{id}/flows`
 
@@ -741,7 +938,10 @@ next message.
 Send text to a conversation on its own channel, WhatsApp or Instagram.
 Scope: `messages:send`. Body: `{ "text": "…" }`. Optional
 `Idempotency-Key` header: a repeated request sends once and returns the
-same result. On Instagram, outside the 24-hour messaging window the
+same result. `502 meta_error`: Meta refused the text, nothing was sent; a
+repeat with the same key gets `409 meta_error`.
+`delivery_uncertain` (`502`, then `409`): it may have been sent; check the
+conversation, do not send it again with a new key. On Instagram, outside the 24-hour messaging window the
 answer is `409 window_closed` and nothing is sent. `404` for a
 conversation in another account. `POST /api/v1/messages` (by phone
 number) is unchanged.

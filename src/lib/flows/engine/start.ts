@@ -108,6 +108,11 @@ export type StartFlowInput = DispatchInboundInput & {
    * another flow, a sequence step and the flows after STOP and START. Only a start it holds for answers 'held'.
    */
   entryLimit: boolean;
+  /**
+   * Backlog 69: written on the run in the same INSERT (flow_runs.start_key), for a caller that must know later whether its run began: the
+   * "started" event can get lost. Not unique for a chat run: the caller looks for it before it starts again.
+   */
+  startKey?: string;
 };
 
 /** Start only the selected active flow; never hijack an existing contact run. */
@@ -138,7 +143,7 @@ export async function startFlowById(input: StartFlowInput): Promise<{ outcome: '
   if (!graph || !graph.flow.entry_node_id || !graph.nodes.has(graph.flow.entry_node_id)) return { outcome: 'unavailable' };
   if (!scopeIncludes(graph.flow.channel_scope, channel)) return { outcome: 'unavailable' };
   const result = await startNewRun(db, graph.flow, input, graph.nodes, input.vars ?? {}, undefined, false,
-    input.entryLimit ? flowEntryLimit(graph.flow) : undefined).catch((err: unknown) => {
+    input.entryLimit ? flowEntryLimit(graph.flow) : undefined, input.startKey).catch((err: unknown) => {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     throw err;
   });

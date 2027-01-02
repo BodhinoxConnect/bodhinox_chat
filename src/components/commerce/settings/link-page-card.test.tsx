@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { LinkPageView } from "@/lib/commerce/link-page";
 
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn() }));
-vi.mock("@/components/inbox/media-library/media-picker", () => ({ MediaPicker: () => null }));
+vi.mock("@/components/inbox/media-library/media-picker", async (original) => ({ ...(await original<object>()), MediaPicker: () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.stubGlobal("window", { location: { origin: "https://app.example.test" } });
 afterAll(() => vi.unstubAllGlobals());
@@ -72,6 +72,26 @@ describe("link page card", () => {
     expect(read).not.toContain(texts.catalogue.art.choose);
   });
 
+  it("shows and sends the look only when the server gives one, and only when it changed (backlog 297)", () => {
+    const texts = messages("en").Commerce.settings.marketing.linkPage.design;
+    expect(form(fresh)).not.toContain(texts.videoHint);
+    expect(linkPageBody(fresh, "my-shop", fresh)).not.toHaveProperty("design");
+    const page: LinkPageView = { ...fresh, design: { buttons: "soft", video: { id: "v1", filename: "brew.mp4", bytes: 4_404_019 }, phones: false } };
+    expect(linkPageBody(page, "my-shop", page)).not.toHaveProperty("design");
+    expect(linkPageBody(page, "my-shop", { ...page, design: { buttons: null, video: null, phones: false } })).toMatchObject({ design: { buttons: "soft", video: "v1", phones: false } });
+    const allowed = { ...page, design: { ...page.design!, phones: true } };
+    expect(linkPageBody(allowed, "my-shop", page)).toMatchObject({ design: { video: "v1", phones: true } });
+    const html = form(page);
+    for (const text of [texts.looks.soft, "brew.mp4", texts.videoChange, texts.videoRemove]) expect(html).toContain(text);
+    // Phones are a choice of their own, with what it costs the visitor; without a video there is nothing to choose.
+    expect(html).toContain(texts.phones);
+    expect(html).toContain("4.2 MB");
+    expect(form({ ...fresh, design: { buttons: null, video: null, phones: false } })).not.toContain(texts.phones);
+    const read = form(page, "en", false);
+    expect(read).toContain("brew.mp4");
+    expect(read).not.toContain(texts.videoRemove);
+  });
+
   it("shows and sends the gallery only when the server gives one; agents only read it (backlog 302)", () => {
     const texts = messages("en").Commerce.settings.marketing.linkPage as Record<string, string>;
     expect(linkPageBody(fresh, "x", null)).not.toHaveProperty("gallery");
@@ -107,7 +127,7 @@ describe("link page card", () => {
   });
 
   it("adds only a picture or MP4 that is not there yet, up to 6 videos (backlog 302)", () => {
-    const file = (id: string, content_type: string) => ({ id, url: `/${id}`, kind: "image" as const, filename: id, content_type });
+    const file = (id: string, content_type: string) => ({ id, url: `/${id}`, kind: "image" as const, filename: id, content_type, byte_size: 1 });
     const add = (items: Parameters<typeof addToGallery>[0], id: string, type: string) => addToGallery(items, file(id, type));
     expect(add([], "a", "image/png")).toEqual([{ id: "a", alt: null, kind: "image", filename: "a", url: "/a" }]);
     for (const type of ["application/pdf", "video/webm", "image/svg+xml", "audio/mpeg"]) expect(add([], "a", type)).toBe("galleryType");

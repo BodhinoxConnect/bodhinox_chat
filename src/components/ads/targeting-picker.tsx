@@ -22,7 +22,9 @@ export interface TargetingChoice {
 
 const DEBOUNCE_MS = 300;
 
-export function TargetingPicker({ id, label, help, type, chosen, max, onAdd, onRemove }: {
+export function TargetingPicker({ adAccountId, id, label, help, type, chosen, max, onAdd, onRemove }: {
+  /** Whose login searches, while several are on. */
+  adAccountId?: string;
   id: string;
   label: string;
   help?: string;
@@ -46,7 +48,7 @@ export function TargetingPicker({ id, label, help, type, chosen, max, onAdd, onR
     const ticket = ++latest.current;
     const timer = setTimeout(() => {
       setLoading(true);
-      authFetch(`/api/meta-ads/targeting?type=${type}&q=${encodeURIComponent(q)}`, { cache: 'no-store' })
+      authFetch(`/api/meta-ads/targeting?type=${type}&q=${encodeURIComponent(q)}${adAccountId ? `&adAccountId=${encodeURIComponent(adAccountId)}` : ''}`, { cache: 'no-store' })
         .then(async (res) => {
           if (!res.ok) throw new Error();
           return ((await res.json()) as { options: TargetingChoice[] }).options;
@@ -56,7 +58,7 @@ export function TargetingPicker({ id, label, help, type, chosen, max, onAdd, onR
         .finally(() => { if (ticket === latest.current) setLoading(false); });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [query, type]);
+  }, [query, type, adAccountId]);
 
   const isChosen = (o: TargetingChoice) => chosen.some((c) => c.type === o.type && c.id === o.id);
   const full = chosen.length >= max;

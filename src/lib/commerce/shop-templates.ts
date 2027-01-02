@@ -223,7 +223,16 @@ export interface ShopThemeSettings {
   design?: ShopDesign;
   /** Up to six colors of the owner's own, offered wherever a color is picked. Picking one takes its value. Absent when there are none. */
   ownColors?: OwnColor[];
+  /** An uploaded font (backlog 297). Beside `font`, which stays what is drawn while the file loads or cannot be had. Absent when there is none. */
+  ownFont?: OwnFont;
 }
+
+export const FONT_PLACES = ['heading', 'body', 'sub', 'accent'] as const;
+export const OWN_FONT_NAME = 60;
+/** `file`: media:<id> of a file that shop-font.ts stored. `name` is only what the builder calls it, never part of a style. `use`: where it is drawn. */
+export interface OwnFont { file: string; name: string; use: (typeof FONT_PLACES)[number][] }
+/** The one family name an uploaded font has in every style sheet. */
+export const OWN_FONT_FAMILY = 'ShopOwnFont';
 
 /** The most colors of the owner's own, and the longest name of one. */
 export const OWN_COLORS = 6;
@@ -240,6 +249,7 @@ export interface ResolvedShopTheme {
   template: ShopTemplateId;
   colors: ShopColors;
   font: { heading: ShopFontId; body: ShopFontId; sub?: ShopFontId; accent?: ShopFontId };
+  ownFont?: OwnFont;
   layout: DrawnLayout;
   style: ShopStyle;
   design?: ShopDesign;
@@ -343,6 +353,14 @@ function socialUrl(key: keyof ShopSocial, value: unknown): string | null {
   return url && (key !== 'whatsapp' || WHATSAPP_CHANNEL.test(new URL(url).pathname)) ? url : null;
 }
 
+function parseOwnFont(raw: unknown): OwnFont | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const { file, name, use } = (typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (typeof file !== 'string' || !MEDIA_REF.test(file)) throw new ShopThemeError('ownFont.file');
+  if (!Array.isArray(use)) throw new ShopThemeError('ownFont.use');
+  return { file, name: plainText(name, OWN_FONT_NAME, 'ownFont.name') ?? '', use: FONT_PLACES.filter((place) => use.includes(place)) };
+}
+
 /** Validate brand settings from the admin form. Unknown keys are dropped; a bad value throws ShopThemeError. */
 export function parseThemeSettings(input: unknown): ShopThemeSettings {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ShopThemeError('theme');
@@ -364,12 +382,13 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   });
   const rawFont = raw.font && typeof raw.font === 'object' ? raw.font as Record<string, unknown> : {};
   const font: ShopThemeSettings['font'] = {};
-  for (const key of ['heading', 'body', 'sub', 'accent'] as const) {
+  for (const key of FONT_PLACES) {
     const value = rawFont[key];
     if (value === null || value === undefined || value === '') continue;
     if (!isFontId(value)) throw new ShopThemeError(`font.${key}`);
     font[key] = value;
   }
+  const ownFont = parseOwnFont(raw.ownFont);
   const rawSocial = raw.social && typeof raw.social === 'object' ? raw.social as Record<string, unknown> : {};
   const social = { instagram: null, facebook: null, youtube: null } as ShopSocial;
   for (const key of SOCIAL_KEYS) {
@@ -383,7 +402,7 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   const style = parseOptions<ShopStyle>(raw.style, SHOP_STYLE_OPTIONS, 'style');
   const design = readDesign(raw.design, (path) => { throw new ShopThemeError(path); });
   return {
-    ...(layout && { layout }), ...(style && { style }), ...(design && { design }), ...(ownColors.length && { ownColors }),
+    ...(layout && { layout }), ...(style && { style }), ...(design && { design }), ...(ownColors.length && { ownColors }), ...(ownFont && { ownFont }),
     colors, font, social,
     logo: parseImageRef(raw.logo, 'logo'),
     banner: parseImageRef(raw.banner, 'banner'),
@@ -420,6 +439,7 @@ export function readThemeSettings(stored: unknown): ShopThemeSettings {
     // Of the shop's own design and its links only the one value is lost, not the whole theme: the builder draws a link while it is typed.
     const own: Record<string, unknown> = { ...stored };
     if ('design' in own) own.design = readDesign(own.design);
+    try { parseOwnFont(own.ownFont); } catch { delete own.ownFont; }
     if (own.social && typeof own.social === 'object') {
       const links = own.social as Record<string, unknown>;
       own.social = Object.fromEntries(SOCIAL_KEYS.map((key) => [key, socialUrl(key, links[key])]));
@@ -471,6 +491,12 @@ export function cardButton(design: ShopDesign, colors: ShopColors, look: ShopLay
   return { buttonFill: fill, buttonText: buttonText && (behind === colors.background || contrastRatio(buttonText, back) >= 3) ? buttonText : readableOn(back) };
 }
 
+/** An extra place that only the uploaded font was chosen for has the heading's or the text's font behind it. */
+function behindOwnFont({ font, ownFont }: ShopThemeSettings, base: ShopTemplate): Pick<ShopThemeSettings['font'], 'sub' | 'accent'> {
+  const use = ownFont?.use ?? [];
+  return { ...(use.includes('sub') && !font.sub && { sub: font.heading ?? base.font.heading }), ...(use.includes('accent') && !font.accent && { accent: font.body ?? base.font.body }) };
+}
+
 /** The one place where the design's colors that follow the palette become colors to draw with. */
 export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTheme {
   const base = SHOP_TEMPLATES[isShopTemplateId(template) ? template : 'wellness'];
@@ -486,7 +512,8 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
     template: base.id,
     colors,
     font: { heading: settings.font.heading ?? base.font.heading, body: settings.font.body ?? base.font.body,
-      ...(settings.font.sub && { sub: settings.font.sub }), ...(settings.font.accent && { accent: settings.font.accent }) },
+      ...(settings.font.sub && { sub: settings.font.sub }), ...(settings.font.accent && { accent: settings.font.accent }), ...behindOwnFont(settings, base) },
+    ...(settings.ownFont?.use.length && { ownFont: settings.ownFont }),
     layout: { ...base.layout, ...settings.layout, ...(look && { look }) },
     style: { ...DEFAULT_STYLE, ...settings.style }, ...(design && { design }),
     logo: settings.logo, banner: settings.banner, headline: settings.headline, subheadline: settings.subheadline,
@@ -560,6 +587,12 @@ export function colorCssVars(colors: ShopColors): Record<string, string> {
   };
 }
 
+/** The families of one place: the shop's own font first where it is used, then the chosen one. Undefined where neither is. */
+function fontStack({ font, ownFont }: ResolvedShopTheme, place: (typeof FONT_PLACES)[number]): string | undefined {
+  const chosen = font[place];
+  return chosen && (ownFont?.use.includes(place) ? `${OWN_FONT_FAMILY}, ${SHOP_FONTS[chosen]}` : SHOP_FONTS[chosen]);
+}
+
 /** CSS custom properties for a resolved theme (values are validated hex colors and fixed font stacks). */
 export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
   const headingScale = theme.style.headingSize === 'small' ? '0.85' : theme.style.headingSize === 'large' ? '1.2' : '1';
@@ -570,10 +603,10 @@ export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
     '--shop-width': theme.style.width === 'wide' ? '84rem' : '72rem',
     '--shop-heading-scale': headingScale,
     '--shop-heading-case': theme.style.headingCase === 'upper' ? 'uppercase' : 'none',
-    '--shop-font-heading': SHOP_FONTS[theme.font.heading],
-    '--shop-font-body': SHOP_FONTS[theme.font.body],
-    ...(theme.font.sub && { '--shop-font-sub': SHOP_FONTS[theme.font.sub] }),
-    ...(theme.font.accent && { '--shop-font-accent': SHOP_FONTS[theme.font.accent] }),
+    '--shop-font-heading': fontStack(theme, 'heading')!,
+    '--shop-font-body': fontStack(theme, 'body')!,
+    ...(fontStack(theme, 'sub') && { '--shop-font-sub': fontStack(theme, 'sub')! }),
+    ...(fontStack(theme, 'accent') && { '--shop-font-accent': fontStack(theme, 'accent')! }),
     ...designCssVars(theme.design, Number(headingScale), theme.colors),
   };
 }

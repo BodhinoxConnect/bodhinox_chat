@@ -1725,7 +1725,7 @@ export interface FlowRunRow {
   flow_version_id?: string | null;
   /** P3 row 10a: 'event' for a run started by a contact event (send and end, alongside a chat run); absent means 'chat'. */
   run_kind?: "chat" | "event";
-  /** P3 row 10a: an event run's unique start key (flow_runs_event_start_key_idx). */
+  /** P3 row 10a: an event run's unique start key (flow_runs_event_start_key_idx). Backlog 69: a chat run a campaign started has one too. */
   start_key?: string | null;
 }
 

@@ -33,7 +33,7 @@ import { AudienceFilterError, compileAudienceFilter, FormStatusLimitedError, pla
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { SEES_EVERY_CHAT_SQL } from '@/lib/inbox/inbox-scope';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
-import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { holdsAdAccountSql, loadActiveConnectionTx, markLoginInvalidTx, MetaAdsError, type MetaAdsActor } from './connection';
 import {
   createCustomerListAudience, createLookalikeAudience, createRuleAudience, findAudiencesByName, getAudienceSize, getPageInstagramAccount, hasCustomAudienceTerms,
   isMetaThrottle, isMetaTokenInvalid, metaErrorCode, replaceAudienceUsers,
@@ -249,7 +249,8 @@ export async function requestAudienceCreate(actor: MetaAdsActor, input: Audience
   return worker(actor.accountId, async (tx) => {
     const [conn] = await tx.$queryRaw<{ id: string; status: string; scopes: string[] }[]>`
       SELECT id::text AS id, status, scopes FROM meta_ad_connections
-      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' LIMIT 1 FOR UPDATE`;
+      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected'
+      ORDER BY ${holdsAdAccountSql(actor.accountId, input.adAccountId)} DESC, created_at, id LIMIT 1 FOR UPDATE`;
     if (!conn) throw new MetaAdsError('not_connected');
     if (conn.status === 'token_invalid') throw new MetaAdsError('token_invalid');
     if (conn.status !== 'active') throw new MetaAdsError('not_connected');
@@ -305,7 +306,7 @@ export async function requestAudienceCreate(actor: MetaAdsActor, input: Audience
 async function resolveRuleSource(actor: MetaAdsActor,
   input: Extract<AudienceCreateInput, { kind: 'engagement' | 'website' }>): Promise<string> {
   if (input.kind === 'website') return `pixel:${input.pixelId}`;
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId), actor.userId);
+  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, { adAccountId: input.adAccountId }), actor.userId);
   if (!conn?.pageId || !conn.userToken) throw new MetaAdsError('not_connected');
   if (input.source === 'page') return `page:${conn.pageId}`;
   let igId: string | null;
@@ -375,9 +376,10 @@ export async function removeAudience(actor: MetaAdsActor, audienceId: string): P
 /** An 'unknown' audience: looks it up by name again (a read); one match is adopted and its upload queued. */
 export async function recheckAudience(actor: MetaAdsActor, audienceId: string): Promise<AudienceDto> {
   requireAdmin(actor);
-  const { row, token } = await worker(actor.accountId, async (tx) => ({
-    row: await adminAudience(tx, actor, audienceId), token: (await loadActiveConnectionTx(tx, actor.accountId))?.userToken ?? null,
-  }), actor.userId);
+  const { row, token } = await worker(actor.accountId, async (tx) => {
+    const audience = await adminAudience(tx, actor, audienceId);
+    return { row: audience, token: (await loadActiveConnectionTx(tx, actor.accountId, { adAccountId: audience.ad_account_id }))?.userToken ?? null };
+  }, actor.userId);
   if (row.status !== 'unknown' || row.meta_audience_id) return shownTo(actor, dto(row));
   if (!token) throw new MetaAdsError('not_connected');
   let found: string[];
@@ -471,7 +473,7 @@ async function syncOne(accountId: string, audienceId: string, lastAttempt: boole
     if (!row || row.status === 'unknown') return null;
     const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
       WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:audience:${audienceId}:create`}`;
-    const conn = await loadActiveConnectionTx(tx, accountId);
+    const conn = await loadActiveConnectionTx(tx, accountId, { connectionId: row.connection_id });
     return { row, intent: intent?.status ?? null, conn };
   });
   if (!state) return;
@@ -528,9 +530,7 @@ async function syncOne(accountId: string, audienceId: string, lastAttempt: boole
       console.error('[meta-ads] audience sync rejected', { code });
       if (isMetaThrottle(error) && !lastAttempt) throw error;
       if (isMetaTokenInvalid(error)) {
-        await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET status='token_invalid',
-            last_error_code=${code}, updated_at=now()
-          WHERE account_id=${accountId}::uuid AND id=${conn.id}::uuid AND status='active'`);
+        await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, conn.id, conn, code));
       }
       return settle(accountId, audienceId, 'failed', code);
     }

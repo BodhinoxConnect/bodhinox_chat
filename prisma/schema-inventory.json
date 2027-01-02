@@ -4466,6 +4466,14 @@
         "default": null,
         "reference": null,
         "definition": "previous_key_expires_at timestamptz"
+      },
+      {
+        "name": "access_level",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "access_level text"
       }
     ],
     "notifications": [
@@ -10286,6 +10294,30 @@
         "default": "false",
         "reference": null,
         "definition": "capi_deal_events boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "meta_user_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "meta_user_id text"
+      },
+      {
+        "name": "lead_country_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lead_country_code text"
+      },
+      {
+        "name": "budget_cap_needed",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "budget_cap_needed boolean NOT NULL DEFAULT false"
       }
     ],
     "ad_referrals": [
@@ -10518,6 +10550,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "page_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "page_id text"
       }
     ],
     "meta_leads": [
@@ -21738,6 +21778,230 @@
         "default": null,
         "reference": null,
         "definition": "last_error_code text CHECK (last_error_code ~ '^[0-9:]{0,32}$')"
+      },
+      {
+        "name": "max_daily_budget_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "max_daily_budget_minor bigint"
+      }
+    ],
+    "meta_ad_pages": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid"
+      },
+      {
+        "name": "connection_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "meta_ad_connections",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "connection_id uuid NOT NULL"
+      },
+      {
+        "name": "page_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "page_id text NOT NULL CHECK (page_id ~ '^\\d{1,32}$')"
+      },
+      {
+        "name": "page_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "page_name text CHECK (char_length(page_name) <= 500)"
+      },
+      {
+        "name": "page_token_enc",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "page_token_enc text NOT NULL CHECK (char_length(page_token_enc) BETWEEN 1 AND 8192)"
+      },
+      {
+        "name": "lead_country_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lead_country_code text CHECK (lead_country_code ~ '^[1-9][0-9]{0,2}$')"
+      },
+      {
+        "name": "subscribed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "subscribed_at timestamptz"
+      },
+      {
+        "name": "leads_synced_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "leads_synced_at timestamptz"
+      },
+      {
+        "name": "last_error_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_error_code text CHECK (last_error_code ~ '^[0-9:]{0,32}$')"
+      },
+      {
+        "name": "added_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "added_by uuid"
+      },
+      {
+        "name": "added_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "added_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "meta_ad_written": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid"
+      },
+      {
+        "name": "request_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "request_id uuid NOT NULL"
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "kind text NOT NULL CHECK (kind IN ('whatsapp','instagram_direct','lead_form','website','messenger'))"
+      },
+      {
+        "name": "shape",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "shape text NOT NULL CHECK (shape IN ('square','portrait','tall'))"
+      },
+      {
+        "name": "about",
+        "type": "text",
+        "nullable": false,
+        "default": "''",
+        "reference": null,
+        "definition": "about text NOT NULL DEFAULT '' CHECK (char_length(about) <= 300)"
+      },
+      {
+        "name": "people",
+        "type": "text",
+        "nullable": false,
+        "default": "''",
+        "reference": null,
+        "definition": "people text NOT NULL DEFAULT '' CHECK (char_length(people) <= 200)"
+      },
+      {
+        "name": "link_url",
+        "type": "text",
+        "nullable": false,
+        "default": "''",
+        "reference": null,
+        "definition": "link_url text NOT NULL DEFAULT '' CHECK (char_length(link_url) <= 2048)"
+      },
+      {
+        "name": "product_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "product_id uuid"
+      },
+      {
+        "name": "variants",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "variants jsonb CHECK (jsonb_typeof(variants) = 'array' AND jsonb_array_length(variants) BETWEEN 1 AND 3 AND char_length(variants::text) <= 32000)"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid NOT NULL"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "listed",
+        "type": "boolean",
+        "nullable": false,
+        "default": "true",
+        "reference": null,
+        "definition": "listed boolean NOT NULL DEFAULT true"
       }
     ],
     "meta_ad_insight_platforms": [
@@ -22364,6 +22628,22 @@
         "default": null,
         "reference": null,
         "definition": "run_times jsonb"
+      },
+      {
+        "name": "sales_pixel_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sales_pixel_id text"
+      },
+      {
+        "name": "sales_event",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sales_event text"
       }
     ],
     "meta_audiences": [
@@ -25020,6 +25300,100 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "api_send_confirmations": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "api_key_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "api_key_id uuid NOT NULL"
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "kind text NOT NULL"
+      },
+      {
+        "name": "token_hash",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "token_hash text NOT NULL"
+      },
+      {
+        "name": "binding",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "binding text NOT NULL"
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "state text NOT NULL"
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "expires_at timestamptz NOT NULL"
+      },
+      {
+        "name": "used_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "used_at timestamptz"
+      },
+      {
+        "name": "result",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "result jsonb"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
     "api_request_log": [

@@ -107,8 +107,8 @@ export async function getAdsOverview(actor: MetaAdsActor, query: Omit<AdsQuery, 
           AND r.created_at < ((${query.to}::date + 1)::timestamp AT TIME ZONE ${tz})
           ${adAccountId ? Prisma.sql`AND r.source_id IN (SELECT object_id FROM meta_ad_objects WHERE account_id=${accountId}::uuid
             AND level='ad' AND ad_account_id=${adAccountId})` : Prisma.empty}`,
-      tx.$queryRaw<{ at: Date | null }[]>`SELECT insights_synced_at AS at FROM meta_ad_connections
-        WHERE account_id=${accountId}::uuid AND status<>'disconnected' LIMIT 1`,
+      tx.$queryRaw<{ at: Date | null }[]>`SELECT min(insights_synced_at) AS at FROM meta_ad_connections
+        WHERE account_id=${accountId}::uuid AND status<>'disconnected'`,
       tx.$queryRaw<{ currency: string; minor: unknown; sales: unknown }[]>`SELECT a.currency, sum(a.minor) AS minor, count(*) AS sales
         FROM (${attributedPaymentsSql(accountId, start, end)}) a
         ${adAccountId ? Prisma.sql`WHERE a.source_id IN (SELECT object_id FROM meta_ad_objects WHERE account_id=${accountId}::uuid

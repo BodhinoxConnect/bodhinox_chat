@@ -12,7 +12,8 @@ import { Check, ExternalLink, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { MetaAdAccounts } from '@/components/settings/meta-ad-accounts';
-import { CapiSettings, MetaConnectionNotes, nameWithId } from '@/components/settings/meta-ads-card';
+import { CapiOfLogins, CapiSettings, MetaConnectionNotes, nameWithId } from '@/components/settings/meta-ads-card';
+import { MetaLogins } from '@/components/settings/meta-logins';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useMetaConnection } from '@/components/settings/use-meta-connection';
 import { Button } from '@/components/ui/button';
@@ -82,7 +83,9 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
   const enabled = step('enable').done;
   const live = connection?.status === 'active' || connection?.status === 'token_invalid';
   const notYet = <Waiting>{canFix ? t('blocked') : t('askAdmin')}</Waiting>;
-  const choosing = pending && canFix;
+  // Several logins may be connected: the rows say what is there, the list under them changes it.
+  const listed = live && meta.logins ? meta.logins.filter((l) => l.status !== 'pending') : null;
+  const choosing = pending && canFix && !listed;
   const spin = busy && <Loader2 className="size-3.5 animate-spin" />;
   /** The list of a pending connection, or what was chosen. */
   const choice = (id: string, label: string, value: string, set: (v: string) => void, options: { id: string; name: string | null }[] | undefined) => (
@@ -96,7 +99,12 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
     options?.length === 0 && !choicesFailed && <p className="text-xs text-muted-foreground">{t(key)}</p>;
   /** What was chosen; without the green tick while the connection does not work. */
   const chosen = (name: string) => (connection?.status === 'active' ? <Ready>{name}</Ready> : <span className="text-[15px] text-foreground">{name}</span>);
-  const reconnectButton = canFix && (
+  /** Of several logins: what each has, one under the other. */
+  const all = (names: (string | null)[]) => {
+    const lines = names.map((name, i) => <span key={i} className="block">{name}</span>);
+    return listed?.some((l) => l.status === 'active') ? <Ready>{lines}</Ready> : <span className="text-[15px] text-foreground">{lines}</span>;
+  };
+  const reconnectButton = canFix && (!listed || meta.multi) && (
     <Button type="button" disabled={busy} onClick={() => void meta.reconnect()}>{spin} {tm('reconnect')}</Button>
   );
   const manage = step('manage').done;
@@ -120,11 +128,16 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
               <Waiting>{t('waiting')}</Waiting>
             </SetupRow>
           )}
-          <SetupRow testId="connect" title={t('page.connect')} hint={t('page.connectHint')} note={live && <MetaConnectionNotes status={status} />}>
+          <SetupRow testId="connect" title={t('page.connect')} hint={t(listed ? 'page.loginsHint' : 'page.connectHint')} note={live && !listed && <MetaConnectionNotes status={status} />}>
             {!enabled ? notYet : !connection ? (
               canFix ? (
                 <Button type="button" disabled={busy} onClick={() => void meta.connect()}>{spin} {busy ? tm('connecting') : tm('connect')}</Button>
               ) : notYet
+            ) : listed ? (
+              <>
+                {listed.some((l) => l.status === 'active') && <Ready>{tm('statusActive')}</Ready>}
+                {listed.some((l) => l.status === 'token_invalid') && <span className="w-full text-[13px] text-destructive">{t('page.expired')}</span>}
+              </>
             ) : (
               <>
                 {connection.status === 'active' && <Ready>{tm('statusActive')}</Ready>}
@@ -139,12 +152,13 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
               </>
             )}
           </SetupRow>
-          <SetupRow testId="adAccount" title={t('page.account')} hint={t('page.accountHint')}>
+          <SetupRow testId="adAccount" title={t('page.account')} hint={t(listed ? 'page.perAdHint' : 'page.accountHint')}>
             {choosing ? choice('ads-setup-account', tm('chooseAdAccount'), meta.adAccountId, meta.setAdAccountId, choices?.adAccounts)
+              : listed ? all(listed.map((l) => l.adAccountName ?? l.adAccountId))
               : live && connection?.adAccountId ? chosen(connection.adAccountName ?? connection.adAccountId) : notYet}
             {choosing && none(choices?.adAccounts, 'page.noAccounts')}
           </SetupRow>
-          <SetupRow testId="page" title={t('page.page')} hint={t(live && canFix ? 'page.pageChange' : 'page.pageHint')}>
+          <SetupRow testId="page" title={t('page.page')} hint={t(listed ? 'page.perAdHint' : live && canFix ? 'page.pageChange' : 'page.pageHint')}>
             {choosing ? (
               <>
                 {choice('ads-setup-page', tm('choosePage'), meta.pageId, meta.setPageId, choices?.pages)}
@@ -152,7 +166,8 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
                 <Button type="button" disabled={busy || !meta.adAccountId || !meta.pageId} onClick={() => void meta.finish()}>{spin} {tm('finish')}</Button>
                 <Button type="button" variant="ghost" disabled={busy || !choices} onClick={meta.refreshChoices}><RefreshCw className="size-3.5" aria-hidden /> {t('page.refresh')}</Button>
               </>
-            ) : live && connection?.pageId ? chosen(connection.pageName ?? connection.pageId) : notYet}
+            ) : listed ? all(listed.map((l) => l.pageName ?? l.pageId))
+              : live && connection?.pageId ? chosen(connection.pageName ?? connection.pageId) : notYet}
           </SetupRow>
           <SetupRow testId="terms" title={t('page.terms')} hint={t('page.termsHint')}>
             {live && canFix ? (
@@ -180,7 +195,8 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
         </ol>
         {footer && <div className="border-t border-separator px-4 py-3 sm:px-7">{footer}</div>}
       </section>
-      {live && <MetaAdAccounts canEdit={canFix && connection?.status === 'active'} onChanged={onChanged} />}
+      {listed ? <MetaLogins meta={meta} canEdit={canFix} onAccountsChanged={onChanged} />
+        : live && <MetaAdAccounts canEdit={canFix && connection?.status === 'active'} onChanged={onChanged} />}
     </div>
   );
 }
@@ -189,9 +205,15 @@ export function AdsSetupPage({ steps, canFix, disabledReason, numbers, onChanged
 export function ConversionsSetup({ onChanged }: { onChanged: () => void }) {
   const tm = useTranslations('Settings.metaAds');
   const { numbers } = useWhatsAppNumbers();
-  const { status, connection, loadFailed, load, busy, saveCapi } = useMetaConnection({ canEdit: true, onChanged });
+  const { status, connection, logins, loadFailed, load, busy, saveCapi } = useMetaConnection({ canEdit: true, onChanged });
   if (loadFailed) return <InlineError message={tm('loadFailed')} onRetry={() => void load()} />;
   if (!status) return <PageLoading />;
+  if (logins?.some((l) => l.status === 'active')) return (
+    <>
+      {logins.filter((l) => l.status === 'active').map((l) => <MetaConnectionNotes key={l.id} status={status.enabled ? { ...status, connection: l, missingScopes: l.missingScopes } : status} />)}
+      <CapiOfLogins logins={logins} canEdit busy={busy} numbers={numbers} onSave={saveCapi} />
+    </>
+  );
   if (connection?.status !== 'active') return <p className="text-sm text-muted-foreground">{tm('errors.not_connected')}</p>;
   return (
     <>
