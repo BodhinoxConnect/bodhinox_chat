@@ -105,6 +105,8 @@ export const DATA_RETENTION = {
   instagramInsightsDays: 400,
   /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
+  // Backlog 276: what never reached CleverTap (also while it is switched off) and the values of a webhook call; then its receipts.
+  clevertapWaitingDays: 7, clevertapReceiptDays: 30,
   /** v2.3-a: SMS rows (some hold the text); one whose outcome is still unclear (an open send record) stays. Longer than the 90 days DLT counts as unused. */
   smsMessageDays: 400,
   /** v2.3-d: a backup that was ready for a WhatsApp message nobody reported on. Ended ones (ids and codes) stay as long as the SMS rows. */
@@ -185,7 +187,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiSendConfirmations: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number; messageFallbacks: number;
+  instagramInsights: number; emailToolPushes: number; clevertapRows: number; apiContactJobs: number; apiSendConfirmations: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number; messageFallbacks: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -248,6 +250,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let linkPageClicks = 0;
   let instagramInsights = 0;
   let emailToolPushes = 0;
+  let clevertapRows = 0;
   let smsMessages = 0;
   let messageFallbacks = 0;
   let apiContactJobs = 0;
@@ -363,6 +366,14 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
+    clevertapRows += await step('clevertap', failed, () => inBatches(() => withTenant(scope, async (tx) => {
+      await tx.$executeRaw`UPDATE clevertap_receipts SET fields=NULL WHERE account_id=${accountId}::uuid AND fields IS NOT NULL
+        AND received_at < now() - make_interval(days => ${DATA_RETENTION.clevertapWaitingDays}::int)`;
+      return await tx.$executeRaw`DELETE FROM clevertap_outbox WHERE id IN (SELECT id FROM clevertap_outbox WHERE account_id=${accountId}::uuid
+          AND occurred_at < now() - make_interval(days => ${DATA_RETENTION.clevertapWaitingDays}::int) LIMIT ${batchSize})`
+        + await tx.$executeRaw`DELETE FROM clevertap_receipts WHERE id IN (SELECT id FROM clevertap_receipts WHERE account_id=${accountId}::uuid
+          AND received_at < now() - make_interval(days => ${DATA_RETENTION.clevertapReceiptDays}::int) LIMIT ${batchSize})`;
+    }, db)));
     // v2.3-a: removes nothing: settles SMS rows whose job is failed or gone, before the rows below are judged by their state.
     await step('sms_abandoned', failed, () => settleAbandonedSms(accountId));
     // v2.3-d: the same for backups (never sends), then the old ones. One that is still open is never deleted.
@@ -439,7 +450,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiSendConfirmations, apiUploads, instagramPostFiles, campaignStates, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, clevertapRows, apiContactJobs, apiSendConfirmations, apiUploads, instagramPostFiles, campaignStates, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

@@ -7388,6 +7388,73 @@ model flow_wording_stats {
   @@id([account_id, flow_id, node_key, variant_index])
 }
 
+/// Backlog 276 (20270502500000_clevertap): one CleverTap project per workspace. passcode_enc and hook_secret_hash are readable by the worker
+/// role only; the app role writes none of the clevertap tables. Checks, forced RLS, triggers and grants are owned by the SQL.
+model clevertap_connections {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @unique @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  status String @default("active")
+  region String
+  project_id String
+  passcode_enc String
+  hook_key String @unique
+  hook_secret_hash String
+  fields String[] @default(["name", "phone", "email", "tags", "opt_in"])
+  events String[] @default([])
+  take_opt_outs Boolean @default(false)
+  backfill_running Boolean @default(false)
+  backfill_after String? @db.Uuid
+  backfilled_at DateTime? @db.Timestamptz(6)
+  failure_count Int @default(0)
+  refused_count Int @default(0)
+  next_push_at DateTime @default(now()) @db.Timestamptz(6)
+  last_pushed_at DateTime? @db.Timestamptz(6)
+  last_received_at DateTime? @db.Timestamptz(6)
+  last_error_code String?
+  connected_by String? @db.Uuid
+  connected_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Backlog 276: contacts and events that still go to CleverTap (ids, codes and amounts only), written by triggers.
+model clevertap_outbox {
+  id BigInt @id @default(autoincrement())
+  account_id String @db.Uuid
+  kind String
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  event String?
+  data Json @default("{}") @db.JsonB
+  state String @default("queued")
+  occurred_at DateTime @default(now()) @db.Timestamptz(6)
+  claimed_at DateTime? @db.Timestamptz(6)
+  @@index([account_id, state, kind, id], map: "clevertap_outbox_next_idx")
+}
+
+/// Backlog 276: profiles CleverTap still has to be asked to delete.
+model clevertap_deletions {
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, contact_id])
+}
+
+/// Backlog 276: one person of a CleverTap webhook call; `fields` is cleared when it settles.
+model clevertap_receipts {
+  id String @id @db.Uuid
+  account_id String @db.Uuid
+  dedupe_key String
+  status String @default("received")
+  reason String?
+  fields Json? @db.JsonB
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, dedupe_key])
+  @@index([account_id, received_at(sort: Desc)], map: "clevertap_receipts_list_idx")
+  // The partial index clevertap_receipts_open_idx (WHERE fields IS NOT NULL) is owned by the SQL.
+}
+
 /// v2.4-g (20270305300000_email_tools): one connected Mailchimp account per workspace. credentials_enc (the encrypted API key) and dc are
 /// readable by the worker role only; the app role writes nothing. Checks, forced RLS and grants are owned by the SQL.
 model email_tool_connections {

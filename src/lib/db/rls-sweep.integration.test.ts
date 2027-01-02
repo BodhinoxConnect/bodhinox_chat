@@ -800,6 +800,31 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(secrets.rows).toEqual(["credentials_enc", "dc"].map((name) => ({ name, app: false, worker: true })));
   });
 
+  it("[TEN-01] covers the CleverTap tables (backlog 276): forced RLS, the app role writes none, passcode, secret and values are worker-only", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT bool_and(COALESCE(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'clevertap_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0
+          AND NOT has_column_privilege('bodhinox_app', c.oid, a.attnum, 'SELECT') AND has_any_column_privilege('bodhinox_app', c.oid, 'SELECT') ORDER BY 1) AS hidden,
+        has_any_column_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.relname LIKE 'clevertap%' AND c.relkind = 'r' ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_writes: false, others_read: false };
+    expect(rows).toEqual([
+      { name: "clevertap_connections", ...all, app_reads: true, hidden: ["hook_secret_hash", "passcode_enc"] },
+      { name: "clevertap_deletions", ...all, app_reads: false, hidden: [] },
+      { name: "clevertap_outbox", ...all, app_reads: false, hidden: [] },
+      { name: "clevertap_receipts", ...all, app_reads: true, hidden: ["dedupe_key", "fields"] },
+    ]);
+    const fns = await pool.query(`SELECT p.proname AS name, has_function_privilege('bodhinox_app', p.oid, 'EXECUTE') AS app,
+      has_function_privilege('bodhinox_worker', p.oid, 'EXECUTE') AS worker FROM pg_proc p WHERE p.proname IN ('clevertap_hook','clevertap_due','clevertap_collect') ORDER BY 1`);
+    expect(fns.rows).toEqual([{ name: "clevertap_collect", app: false, worker: false }, { name: "clevertap_due", app: false, worker: true },
+      { name: "clevertap_hook", app: false, worker: true }]);
+  });
+
   it("[TEN-01] covers the SMS tables (v2.3-a): forced RLS, the provider key is worker-only, only the worker resolves a connection", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

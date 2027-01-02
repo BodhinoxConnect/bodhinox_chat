@@ -910,6 +910,7 @@ const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_crm_proposals', 'ai_le
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
+  'clevertap_connections', 'clevertap_outbox', 'clevertap_deletions', 'clevertap_receipts',
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
