@@ -1,0 +1,47 @@
+# CleverTap (backlog 276)
+
+Off by default: `CLEVERTAP_ENABLED`. One CleverTap project per workspace, connected by an admin with its region, project ID and passcode.
+
+**State on 2 January 2027:** the server part is built (connection, sending, webhook). The settings card is not built yet, so do not switch it on. Nothing was ever sent to CleverTap: the tests use answers written from the public pages below.
+
+## What goes out
+
+The worker sends in batches, about once a minute (`src/lib/integrations/clevertap/push.ts`).
+
+- **Contacts:** name, phone, email, city, tags and opt-in state, each only when chosen. Phone is the full number with `+`. Custom fields are not sent.
+- **Events:** messages received, message states, orders and forms, each only when chosen. They carry ids, states, the channel and the amount, never a text, an answer or a number. Campaign messages count only when they are written into a chat.
+- **Identity:** our contact ID. A person who already has a profile from the shop's own app therefore gets a second one.
+- **Opt-out:** always sent, as `MSG-whatsapp: false`. An opt-in is only a property (`Bodhinox Opt In`) and never switches messages on in CleverTap.
+- **Repeats:** a profile may be sent twice without harm. An event whose answer was lost is kept as unclear for 7 days and never sent again by itself.
+
+## Contacts that go
+
+When a contact is erased, deleted or merged away, its waiting rows go at once and CleverTap is asked to delete the profile, by contact ID only. The request is repeated until CleverTap accepts it. CleverTap's pages differ on what happens then: one says the profile goes after 24 hours and its events are left out of every query, the other says about 48 hours and that events are kept under CleverTap's own retention policy. Disconnecting drops requests that were not sent yet, and leaves everything already sent in CleverTap.
+
+## What comes in
+
+`POST /api/hooks/clevertap/<key>` with the secret in the header `X-Bodhinox-Secret`. In a CleverTap webhook campaign choose "Profile variables and custom key value pairs", add the header, and name what should happen in the key-value pairs:
+
+| Key | Value |
+|---|---|
+| `bodhinox_tag` | The name of an existing tag |
+| `bodhinox_flow` | The name of one active WhatsApp flow |
+
+- Only people who are contacts already, found by our contact ID or by the phone number with its country code. Nobody is created.
+- A missing name or email is filled in; an existing one is never replaced.
+- Nobody is ever opted in. `whatsappSubscription: false` opts a contact out only when the admin chose that.
+- A flow starts under the same checks as an incoming webhook link: plan (`api_access`), suspension, opt-out, block, number, paused bot, entry limits.
+- CleverTap sends no ID with a call and repeats one it got no answer to. The same person in the same call counts once in 24 hours, so a campaign that sends exactly the same twice in a day acts once.
+- At most 1 MB, 1,000 people and 300 calls a minute. A test call (`is_test`) changes nothing. A wrong address and a wrong secret answer the same 404.
+
+## Sources
+
+Read on 2 January 2027 on developer.clevertap.com: `upload-user-profiles-api`, `upload-events-api`, `delete-user-profile-api`, `api-request-limit`, `common-api-components` (region hosts), `api-faqs`, `api-quickstart-guide`; on docs.clevertap.com: `create-message-webhook`, `setup-webhooks`; `gdpr` only as a search summary. Some pages name `eu1.api.clevertap.com` for Europe; the region table, which is used here, says `api.clevertap.com`.
+
+## To try with a real account before switching on
+
+1. A wrong passcode is refused when connecting (`dryRun=1` must answer 401 for it).
+2. Each region in use, Europe first.
+3. A contact with and without an opt-out, tags as text, one event of each kind.
+4. Erase a test contact and see its profile go.
+5. A webhook campaign: the shape of the call, the header, the answer within 3 seconds, a repeat, and the real value of `whatsappSubscription`.
