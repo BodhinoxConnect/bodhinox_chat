@@ -4,7 +4,19 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import en from '../../../messages/en.json';
-import { AudiencesGone, keptAudiences } from './create-ad-dialog';
+import { AudiencesGone, keptAudiences, savedSales, statusFits } from './create-ad-dialog';
+
+describe('a website ad aimed at sales', () => {
+  it('is saved as sales also while no pixel is chosen, never as visits', () => {
+    expect(savedSales(true, '900', 'PURCHASE')).toEqual({ pixelId: '900', event: 'PURCHASE' });
+    expect(savedSales(true, '', 'ADD_TO_CART')).toEqual({ pixelId: '', event: 'ADD_TO_CART' });
+    expect(savedSales(false, '900', 'PURCHASE')).toBeUndefined();
+  });
+
+  it('has no WhatsApp Status; visits and WhatsApp ads have', () => {
+    expect([statusFits('website', true), statusFits('website', false), statusFits('whatsapp', false), statusFits('messenger', false)]).toEqual([false, true, true, false]);
+  });
+});
 
 describe('the audiences of a setup or an earlier ad', () => {
   it('keeps the usable ones and counts every one that is lost, here or on the server', () => {

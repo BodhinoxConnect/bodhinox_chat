@@ -7992,7 +7992,23 @@
         "copyFailed": "복사하지 못했습니다",
         "empty": "아직 API 호출이 없습니다.",
         "loadMore": "더 보기",
-        "loadFailed": "요청 기록을 불러오지 못했습니다."
+        "loadFailed": "요청 기록을 불러오지 못했습니다.",
+        "actions": {
+          "read": "데이터 읽기",
+          "change": "데이터 변경",
+          "prepareMessage": "메시지 준비",
+          "sendMessage": "메시지 전송",
+          "prepareCampaign": "캠페인 준비",
+          "sendCampaign": "캠페인 전송",
+          "startFlow": "플로 시작",
+          "askCall": "통화 권한 요청",
+          "token": "단기 토큰 받기"
+        },
+        "done": "완료",
+        "refused": "거부됨",
+        "refusedOrUnclear": "거부됨 또는 불확실",
+        "unclear": "불확실",
+        "failed": "실패"
       },
       "expiryLabel": "만료",
       "expiryNone": "만료 없음",
@@ -8009,7 +8025,16 @@
       "renewLeakHint": "키가 유출되었다면 갱신하지 말고 취소하세요.",
       "renewing": "갱신 중…",
       "renewSuccess": "\"{name}\"을(를) 갱신했습니다",
-      "renewFailed": "키를 갱신하지 못했습니다"
+      "renewFailed": "키를 갱신하지 못했습니다",
+      "levelLabel": "액세스 수준",
+      "levelNone": "수준 없음",
+      "levelNoneHint": "권한 범위만 적용됩니다. 메시지는 바로 전송됩니다.",
+      "levelRead": "읽기 전용",
+      "levelReadHint": "이 키는 읽기만 할 수 있습니다.",
+      "levelPrepare": "준비",
+      "levelPrepareHint": "이 키는 읽기와 메시지 및 캠페인 미리보기만 할 수 있습니다. 아무것도 변경하거나 전송할 수 없습니다.",
+      "levelSend": "확인 후 전송",
+      "levelSendHint": "이 키는 데이터 변경도 할 수 있고, 전송은 미리보기와 일회용 확인을 거친 뒤에만 할 수 있습니다. 액세스 수준이 있는 키는 플로를 시작하거나, 기존 캠페인에 사람을 추가하거나, 통화 권한을 요청할 수 없습니다. AI 어시스턴트에 적합합니다."
     },
     "deals": {
       "title": "통화",
@@ -12176,7 +12201,8 @@
         "createFailed": "API 키를 생성하지 못했습니다",
         "expiryInvalid": "만료 기간은 null이거나 1 이상의 일수여야 합니다",
         "notFoundOrInactive": "API 키를 찾을 수 없거나 폐기 또는 만료되었습니다",
-        "renewFailed": "API 키를 갱신하지 못했습니다"
+        "renewFailed": "API 키를 갱신하지 못했습니다",
+        "accessLevelInvalid": "이 액세스 수준은 사용할 수 없습니다"
       },
       "invitations": {
         "revokeFailed": "초대를 취소하지 못했습니다",
@@ -12618,7 +12644,8 @@
       "followupTemplateRefused": "텍스트 값만 필요한 이 번호의 승인된 템플릿을 선택하세요",
       "followupFormNotFound": "이 잠재 고객 양식을 찾을 수 없습니다",
       "followupInvalid": "자동 답장 설정을 확인하세요. 모든 템플릿 변수에 값이 필요하며 번호는 이 워크스페이스의 번호여야 합니다",
-      "currencyNotSupported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요."
+      "currencyNotSupported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요.",
+      "pixelNotAvailable": "이 픽셀은 더 이상 이 광고 계정에 속하지 않습니다. 다른 픽셀을 선택하세요."
     },
     "instagram": {
       "instagram_not_enabled": "Instagram이 활성화되지 않았습니다",
@@ -16246,6 +16273,25 @@
           "standaloneClosed": "스토어가 비밀번호로 잠겨 있거나 오픈 예정으로 표시된 동안에는 이 페이지도 닫혀 있습니다.",
           "standaloneLocked": "현재 요금제에는 스토어 없는 링크 페이지가 포함되어 있지 않습니다.",
           "sharing": "검색 및 공유",
+          "design": {
+            "title": "모양",
+            "buttons": "링크 버튼",
+            "looks": {
+              "outline": "윤곽선",
+              "filled": "채움",
+              "soft": "연한 색",
+              "shadow": "그림자",
+              "hard": "선명한 테두리"
+            },
+            "video": "페이지 뒤 동영상",
+            "videoChoose": "동영상 선택",
+            "videoChange": "동영상 바꾸기",
+            "videoRemove": "동영상 삭제",
+            "videoHint": "미디어 라이브러리의 MP4입니다. 글자가 잘 읽히도록 어두운 층 아래에서 소리 없이 반복 재생됩니다. 파일이 작을수록 빨리 로드됩니다. 동작 줄이기를 사용하는 방문자에게는 재생되지 않습니다. 브라우저가 알려 주는 경우(Safari와 Firefox 제외) 데이터 절약을 사용하거나 연결이 느린 방문자에게도 재생되지 않습니다.",
+            "phones": "휴대폰에서도 동영상 재생",
+            "phonesHint": "켜면 휴대폰으로 방문할 때마다 방문자의 모바일 데이터를 약 {size} 사용할 수 있습니다. 꺼져 있으면 휴대폰에는 단색의 어두운 배경이 표시됩니다.",
+            "videoType": "MP4 동영상을 선택하세요."
+          },
           "gallery": "갤러리",
           "galleryHint": "미디어 라이브러리의 사진과 MP4 동영상을 이 순서대로 페이지에 표시합니다. 파일은 최대 {max}개이며, 그중 동영상은 최대 {videos}개입니다.",
           "galleryAdd": "사진 또는 동영상 추가",
@@ -17632,7 +17678,8 @@
           "none": "없음",
           "soft": "약하게",
           "medium": "보통",
-          "strong": "강하게"
+          "strong": "강하게",
+          "hard": "선명한 테두리"
         },
         "hover": {
           "none": "변화 없음",
@@ -19130,6 +19177,17 @@
         "enters": "들어가는 그룹: {group}.",
         "leaves": "나가는 그룹: {group}.",
         "put": "{name} 블록을 놓았습니다."
+      },
+      "ownFont": {
+        "label": "내 글꼴",
+        "licence": "최대 1MB의 WOFF2 파일입니다. 웹사이트에서 사용할 수 있는 라이선스가 있는 글꼴만 업로드하세요.",
+        "upload": "글꼴 업로드",
+        "replace": "글꼴 바꾸기",
+        "remove": "글꼴 삭제",
+        "option": "내 글꼴: {name}",
+        "tooLarge": "글꼴 파일이 1MB보다 큽니다.",
+        "refused": "사용할 수 있는 WOFF2 글꼴 파일이 아닙니다.",
+        "failed": "글꼴을 업로드하지 못했습니다. 다시 시도하세요."
       },
       "extraFonts": {
         "more": "글꼴 더 보기",
@@ -24746,7 +24804,8 @@
         "rate_limited": "시도가 너무 많습니다. 1분 후 다시 시도하세요.",
         "meta_error": "Meta에서 받아들이지 않았습니다. 잠시 후 다시 시도하세요.",
         "generic": "문제가 발생했습니다. 다시 시도하세요.",
-        "currency_not_supported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요."
+        "currency_not_supported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요.",
+        "pixel_not_available": "이 픽셀은 더 이상 이 광고 계정에 속하지 않습니다. 다른 픽셀을 선택하세요."
       },
       "ctas": {
         "SIGN_UP": "가입하기",
@@ -24902,7 +24961,8 @@
         "image": "계속하려면 이미지를 추가하세요.",
         "video": "계속하려면 동영상과 썸네일을 추가하세요.",
         "cards": "계속하려면 모든 카드에 이미지를 추가하세요.",
-        "cardLink": "카드 링크는 https://로 시작해야 합니다."
+        "cardLink": "카드 링크는 https://로 시작해야 합니다.",
+        "pixel": "계속하려면 픽셀을 선택하거나 목표를 방문으로 바꾸세요."
       },
       "stepsLabel": "단계",
       "back": "뒤로",
@@ -24920,7 +24980,26 @@
       "moreAdHintShort": "설명",
       "nameHelp": "이 이름은 팀에게만 표시됩니다.",
       "fromLibrary": "미디어 라이브러리",
-      "peopleAsked": "요청한 대상: {people}. 아래에서 나이, 성별, 지역을 선택하세요."
+      "peopleAsked": "요청한 대상: {people}. 아래에서 나이, 성별, 지역을 선택하세요.",
+      "aim": {
+        "title": "목표",
+        "visits": "방문",
+        "sales": "판매",
+        "websiteSales": "웹사이트 판매",
+        "pixel": "Meta 픽셀",
+        "loading": "픽셀을 불러오는 중…",
+        "choosePixel": "픽셀 선택",
+        "event": "목표 이벤트",
+        "events": {
+          "PURCHASE": "구매",
+          "ADD_TO_CART": "장바구니에 추가",
+          "INITIATED_CHECKOUT": "결제 시작"
+        },
+        "help": "Meta가 웹사이트에서 이 행동을 할 가능성이 높은 사람에게 광고를 보여 줍니다. 웹사이트에서 이미 이 이벤트를 픽셀로 보내고 있어야 합니다.",
+        "notPurchase": "Bodhinox의 보고서는 이 이벤트가 아니라 구매를 집계합니다. 결과당 비용에 대한 자동 규칙은 이 광고에 대해 알리기만 하고 일시중지하지 않습니다.",
+        "none": "이 광고 계정에는 Meta 픽셀이 없어 Meta가 웹사이트 판매를 확인할 수 없습니다. 방문을 선택하거나 먼저 Meta 이벤트 관리자에서 픽셀을 추가하세요.",
+        "quiet": "이 픽셀은 지난 7일 동안 이벤트를 받지 못해 Meta가 구매자를 찾지 못할 수 있습니다. Meta 이벤트 관리자에서 확인하거나 방문을 선택하세요."
+      }
     },
     "drafts": {
       "title": "Bodhinox에서 만든 광고",
@@ -24932,7 +25011,8 @@
         "instagram_direct": "Instagram 메시지",
         "lead_form": "리드",
         "website": "웹사이트 방문",
-        "messenger": "Messenger 채팅"
+        "messenger": "Messenger 채팅",
+        "website_sales": "웹사이트 판매"
       },
       "perDay": "하루 {amount}",
       "making": "만드는 중: {step}",
@@ -24976,7 +25056,8 @@
         "video_not_ready": "동영상이 제시간에 준비되지 않았습니다",
         "instagram_not_linked": "페이지에 연결된 Instagram 계정이 없습니다",
         "currency_not_supported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요.",
-        "other": "이 광고를 만들 수 없었습니다"
+        "other": "이 광고를 만들 수 없었습니다",
+        "pixel_not_available": "이 픽셀은 더 이상 이 광고 계정에 속하지 않습니다. 다른 픽셀을 선택하세요."
       }
     },
     "accounts": {
@@ -25354,7 +25435,8 @@
       "earlierFailed": "그 광고를 열 수 없습니다. 다시 시도하세요.",
       "language": "언어 {id}",
       "sameVideo": "이전 광고의 동영상",
-      "otherCurrency": "예산은 다른 통화로 되어 있어 제외하고 채웠습니다. 일일 예산을 다시 입력하세요."
+      "otherCurrency": "예산은 다른 통화로 되어 있어 제외하고 채웠습니다. 일일 예산을 다시 입력하세요.",
+      "salesOff": "이 광고의 목표는 판매였지만 지금은 사용할 수 없습니다. 양식은 방문 목표로 채워졌습니다."
     },
     "leadForm": {
       "title": "리드 양식 추가",
@@ -30283,6 +30365,7 @@
     },
     "message": {
       "title": "메시지",
+      "startsFlow": "“{name}” 플로우를 시작합니다",
       "textMessage": "텍스트 메시지",
       "yourBusiness": "내 비즈니스",
       "empty": "메시지 내용이 없습니다.",
@@ -30331,10 +30414,26 @@
       "reviewNow": "지금",
       "willGetIt": "{count, plural, other {명이 받게 됩니다}}",
       "leftOutWindow": "{count}명 제외: 마지막 메시지가 24시간보다 오래되었습니다",
+      "contentLabel": "보낼 내용",
+      "contentText": "텍스트",
+      "contentSaved": "카드 또는 버튼",
+      "contentFlow": "플로우 시작",
+      "savedLabel": "저장된 메시지",
+      "savedPick": "저장된 메시지 선택",
+      "savedEmpty": "저장된 카드 또는 버튼 메시지가 없습니다. 받은함의 Instagram 채팅에서 저장하세요.",
+      "flowLabel": "플로우",
+      "flowPick": "플로우 선택",
+      "flowEmpty": "활성화된 Instagram 플로우가 없습니다. 먼저 플로우에서 게시하세요.",
+      "flowHint": "플로우는 사람마다 한 번 시작됩니다. 다른 플로우를 진행 중이거나 팀과 대화 중인 사람은 제외됩니다.",
+      "contentsFailed": "저장된 메시지와 플로우를 불러오지 못했습니다.",
+      "reviewNoTime": "시간 선택",
+      "laterRule": "발송 시점에 다시 확인합니다. 그때 24시간이 지난 사람은 제외됩니다.",
+      "outByThen": "{count}명이 제외될 수 있습니다. 다시 메시지를 보내지 않으면 이 시간 전에 24시간이 끝납니다.",
       "leftOutRule": "Instagram은 지난 24시간 안에 메시지를 보낸 사람에게만 메시지를 허용합니다. 수신 거부했거나 차단된 연락처는 항상 제외됩니다.",
       "countFailed": "대상 인원을 집계할 수 없습니다.",
       "counting": "받는 사람을 계산하는 중…",
       "instagramNoSchedule": "Instagram 캠페인은 바로 발송됩니다. 나중 시간에는 24시간 창이 닫힐 수 있습니다.",
+      "instagramAlreadyMade": "이 캠페인은 이전 시도에서 이미 만들어졌습니다. 그 뒤에 바꾼 내용은 들어 있지 않으니 메시지와 시간을 확인하세요.",
       "sendNow": "지금 발송",
       "instagramReach": "명이 지난 24시간 안에 메시지를 보냈고 받게 됩니다",
       "templateNotApproved": "아직 승인되지 않은 템플릿이라 캠페인에 사용할 수 없습니다.",

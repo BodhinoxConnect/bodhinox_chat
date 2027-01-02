@@ -88,6 +88,33 @@ describe('/s/<handle>/links', () => {
     expect(html).toContain('href="https://app.example.test/f/abcdefabcdef"');
   });
 
+  it('draws the chosen look and the video behind the page only when the loader gives them (backlog 297)', async () => {
+    const { resolveTheme } = await import('@/lib/commerce/shop-templates');
+    const shop = { ...base.shop, handle: 'veda', theme: resolveTheme('wellness', {}) };
+    h.load.mockResolvedValue({ ...base, shop, products: [] });
+    const usual = await render();
+    expect(usual).toContain('border-[var(--shop-primary)]');
+    expect(usual).not.toContain('isolate');
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: 'hard', video: null, phones: false } });
+    const hard = await render();
+    expect(hard).toContain('border-2 border-[var(--shop-text)]');
+    expect(hard).not.toContain('isolate');
+    expect(hard).not.toContain('--link-edge');
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: 'shadow', video: null, phones: false } });
+    expect(await render()).toMatch(/<ul [^>]*style="--link-edge:#[0-9a-f]{6}"/);
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x', phones: false } });
+    const film = await render();
+    expect(film).toContain('border border-[var(--shop-primary)]');
+    expect(film).toMatch(/style="[^"]*--shop-text:#ffffff[^"]*background:#1c1c1c/);
+    // On phones only when the owner allows it.
+    const phones = async () => ((await ShopLinksPage({ params: Promise.resolve({ handle: 'veda' }) })).props as { phones?: boolean }).phones;
+    expect(await phones()).toBe(false);
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x', phones: true } });
+    expect(await phones()).toBe(true);
+    // The video is asked for by the browser, and only once it may play.
+    expect(film).not.toContain('<video');
+  });
+
   it('switch off: no shop is the plain 404 and the page without a shop is never asked for (fix-h)', async () => {
     h.load.mockResolvedValue(null);
     h.alone.mockResolvedValue({ ...base, standalone: true });

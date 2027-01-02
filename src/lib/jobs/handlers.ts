@@ -42,6 +42,7 @@ import {
   prepareFailedRetry,
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
+import { settleInstagramSends } from '@/lib/broadcasts/instagram-sent';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
 import { parallelSends } from '@/lib/broadcasts/parallel-sends';
@@ -339,7 +340,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       const throttles = Number.isInteger(job.payload.throttles) ? (job.payload.throttles as number) : 0;
       // A campaign ends once: not while a pass of "Retry failed" is still to come.
       const settle = async (onlySending = false) => {
-        if (!(await retryStillWaits(accountId, broadcastId, job))) await finalizeBroadcastStatus(db, broadcastId, onlySending);
+        if (await retryStillWaits(accountId, broadcastId, job)) return;
+        // Instagram: people a stopped worker left without a result get it before the campaign ends.
+        await withTenant({ accountId, role: 'owner' }, (tx) => settleInstagramSends(tx, accountId, broadcastId), getWorkerPrisma());
+        await finalizeBroadcastStatus(db, broadcastId, onlySending);
       };
       // A cancelled campaign, or one scheduled for later, sends nothing.
       if (!(await broadcastDispatchable(accountId, broadcastId))) {

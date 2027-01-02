@@ -237,6 +237,8 @@ export const RATE_LIMITS = {
   publicApiMedia: { limit: 30, windowMs: 60_000 },
   /** v3.2-e: GET /api/v1/segments/{id} and /{id}/contacts together, per API key, beside publicApi: each evaluates a filter over the workspace's contacts. */
   publicApiSegment: { limit: 60, windowMs: 60_000 },
+  /** Backlog 280: GET /api/v1/charges, /usage and /pipelines/{id} together, per API key, beside publicApi: each adds up many rows. */
+  publicApiReports: { limit: 30, windowMs: 60_000 },
   /** AI draft-reply generation, per user. 20/min is generous for an
    *  agent clicking "Draft with AI" while working a thread, and bounds
    *  spend on the account's own LLM key against an accidental

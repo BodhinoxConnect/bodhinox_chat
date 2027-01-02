@@ -43,6 +43,7 @@ import { GroupedList } from '@/components/ui/grouped-list';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
+import { storedInstagramContent } from '@/lib/broadcasts/instagram-content-flag';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -477,7 +478,7 @@ export default function BroadcastsPage() {
                     <span className="truncate">
                       {broadcastWhen(broadcast, tc, timeZone)}
                       {' · '}
-                      {channel === 'sms' ? tc('channels.sms') : channel === 'instagram' ? tc('textMessage') : broadcast.template_name}
+                      {channel === 'sms' ? tc('channels.sms') : channel === 'instagram' ? storedInstagramContent(broadcast.template_variables)?.name ?? tc('textMessage') : broadcast.template_name}
                       {' · '}
                       {tc('summary.people', { count: broadcast.total_recipients })}
                       {showSendFrom && channel === 'whatsapp' ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}

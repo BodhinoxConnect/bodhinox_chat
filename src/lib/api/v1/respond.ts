@@ -27,6 +27,10 @@ export type ApiErrorCode =
   | 'plan_limit' // the workspace's plan does not include the public API
   | 'bad_request' // malformed input
   | 'not_found'
+  | 'confirmation_required' // a key with an access level sent without the prepare step
+  | 'confirmation_invalid' // unknown, expired, or for another request
+  | 'confirmation_used'
+  | 'preview_changed' // the template, number or people are not those of the preview
   | 'too_large' // a file over its limit
   | 'unsupported_type' // a file type that is not accepted
   | 'type_mismatch' // a file whose bytes are not the type it claims

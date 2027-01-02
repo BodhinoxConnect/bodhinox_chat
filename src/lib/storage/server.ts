@@ -60,7 +60,7 @@ export async function putMedia(
   signal?: AbortSignal
 ) {
   authorizeObject(bucket, path, context, 'write');
-  validateUpload(bucket, contentType, body.byteLength);
+  validateUpload(bucket, contentType, body.byteLength, path);
   // The bytes are checked and recorded in one locked transaction before the
   // put, so concurrent uploads cannot each pass on the same total. A member's
   // upload must fit the plan's storage; media the system stores for customers

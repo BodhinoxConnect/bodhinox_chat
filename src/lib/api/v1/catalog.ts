@@ -14,6 +14,7 @@ export const TAG_COLUMNS = 'id, name, color, category, created_at';
 export const CUSTOM_FIELD_COLUMNS = 'id, field_name, field_type, field_options, created_at';
 export const FLOW_COLUMNS = 'id, name, status, channel_scope, trigger_type, created_at, updated_at';
 export const TEMPLATE_COLUMNS = 'id, name, language, category, status, created_at';
+export const PIPELINE_COLUMNS = 'id, name, created_at';
 export const NUMBER_COLUMNS = 'id, display_phone_number, display_name, status, is_default, quality_rating, created_at';
 
 export const serializeTag = (row: Row) => ({
@@ -39,6 +40,8 @@ export const serializeNumber = (row: Row) => ({
   status: row.status, is_default: row.is_default, quality_rating: row.quality_rating ?? null, created_at: row.created_at,
 });
 
+export const serializePipeline = (row: Row) => ({ id: row.id, name: row.name, created_at: row.created_at });
+
 /** The flow statuses the list shows; archived flows are never listed. */
 export const FLOW_STATUSES: readonly string[] = ['draft', 'active', 'paused'];
 
@@ -61,7 +64,7 @@ export function catalogCursor(cursor: Cursor | null): Cursor | null {
 
 /** One page of a workspace's rows, newest first. The workspace always comes from the key; table and columns are constants. */
 export async function listCatalog(ctx: ApiKeyContext, request: Request, list: {
-  table: 'tags' | 'custom_fields' | 'flows' | 'message_templates' | 'whatsapp_config' | 'contact_lists' | 'segments';
+  table: 'tags' | 'custom_fields' | 'flows' | 'message_templates' | 'whatsapp_config' | 'contact_lists' | 'segments' | 'pipelines';
   columns: string; serialize: (row: Row) => unknown; filter?: Prisma.Sql;
   /** The database cancels a slower statement (SQLSTATE 57014). */
   statementTimeoutMs?: number;

@@ -2,7 +2,7 @@
  * Store plan Phase 8, batch 6: the link-in-bio page's rules. Pure: what an admin may save (a short bio, a capped list of
  * links with plain http(s) URLs, a few featured products) and what a visitor is shown.
  */
-import { cleanLinkUrl, LINK_PAGE_LIMITS, type GalleryItem, type PageLink } from './link-page-limits';
+import { cleanLinkUrl, isLinkButtonLook, LINK_PAGE_LIMITS, type GalleryItem, type LinkButtonLook, type PageLink } from './link-page-limits';
 import { parseListingArt, type ListingArt } from './catalogue/listing-art';
 import { CatalogueError, has } from './catalogue/products';
 import { normaliseHandle } from './shop-templates';
@@ -19,7 +19,9 @@ export interface LinkPageInput { enabled: boolean; bio: string | null; links: Pa
   /** Backlog 307: the page's own search and sharing title, description and picture. Only what the body names; the rest keeps its value. */
   listing?: Partial<ListingArt>;
   /** Backlog 302: the whole gallery in its order, only when the body names it. */
-  gallery?: GalleryItem[] }
+  gallery?: GalleryItem[];
+  /** Backlog 297: the button look (null: the outline) the library id of the video behind the page, and whether phones play it too, only when the body names it. */
+  design?: { buttons: LinkButtonLook | null; video: string | null; phones: boolean } }
 
 /** A refusal of the shared listing rules as this API's own 400. */
 export const listingRefusal = (error: unknown): unknown => (error instanceof CatalogueError ? new StoreError('invalid', { field: error.field }) : error);
@@ -49,6 +51,14 @@ function parseGallery(value: unknown): GalleryItem[] {
   });
 }
 
+function parseDesign(value: unknown): LinkPageInput['design'] {
+  const { buttons = null, video = null, phones = false } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (buttons !== null && !isLinkButtonLook(buttons)) throw new StoreError('invalid', { field: 'design.buttons' });
+  if (video !== null && !(typeof video === 'string' && UUID.test(video))) throw new StoreError('invalid', { field: 'design.video' });
+  if (typeof phones !== 'boolean') throw new StoreError('invalid', { field: 'design.phones' });
+  return { buttons, video: video && video.toLowerCase(), phones: video !== null && phones };
+}
+
 /** What the stored gallery reads back as: anything that no longer passes is dropped. */
 export function readStoredGallery(value: unknown): GalleryItem[] {
   if (!Array.isArray(value)) return [];
@@ -60,8 +70,9 @@ export function readStoredGallery(value: unknown): GalleryItem[] {
  * v2.4-e1, maxLinks: 12, or 100 while LINK_PAGE_V2_ENABLED is on (the plan check is in saveLinkPage).
  * fix-h, handle: read the address field (only while that switch is on; ignored otherwise).
  * Backlog 302, gallery: read the gallery (only while LINK_PAGE_GALLERY_ENABLED is on; ignored otherwise).
+ * Backlog 297, design: read the button look and the video (only while PAGE_DESIGN_ENABLED is on; ignored otherwise).
  */
-export interface LinkPageParseOptions { maxLinks: number; handle?: boolean; gallery?: boolean }
+export interface LinkPageParseOptions { maxLinks: number; handle?: boolean; gallery?: boolean; design?: boolean }
 
 const DEFAULT_PARSE: LinkPageParseOptions = { maxLinks: LINK_PAGE_LIMITS.links };
 
@@ -94,6 +105,7 @@ export function parseLinkPage(body: unknown, options: LinkPageParseOptions = DEF
   const listing = parseListing(b);
   const input: LinkPageInput = { enabled: b.enabled, bio, links, featuredProductIds: [...new Set(featured)], ...(listing && { listing }) };
   if (options.gallery && b.gallery !== undefined) input.gallery = parseGallery(b.gallery);
+  if (options.design && b.design !== undefined) input.design = parseDesign(b.design);
   if (options.handle && b.handle !== undefined && b.handle !== null && b.handle !== '') {
     const handle = normaliseHandle(b.handle);
     if (!handle) throw new StoreError('invalid_handle', { field: 'handle' });

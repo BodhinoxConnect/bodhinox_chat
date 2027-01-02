@@ -37,7 +37,7 @@ import {
 } from '@/lib/channels/sender';
 import { InstagramError } from './errors';
 import { validMessageMid, type SentMessage } from './graph';
-import { InstagramTemplateError, readInstagramTemplate } from './message-templates';
+import { InstagramTemplateError, readInstagramTemplate, templateMessageRow } from './message-templates';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -165,20 +165,12 @@ async function templatePlan(tx: TenantTransaction, accountId: string, templateId
     if (error instanceof InstagramTemplateError) throw new InstagramError('invalid_request');
     throw error;
   }
-  const ig = { template_id: template.id, template_name: template.name };
+  const row = { contentType: 'interactive', mediaUrl: null, ...templateMessageRow(template) };
   if ('cards' in template.payload) {
     const { cards } = template.payload;
     checkInstagramCards(target, cards, ctx);
     return {
-      row: {
-        contentType: 'interactive', text: cards[0]?.title ?? null, mediaUrl: null,
-        payload: {
-          kind: 'cards',
-          cards: cards.map((card) => ({ title: card.title, subtitle: card.subtitle ?? null, image_url: card.imageUrl ?? null,
-            buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title })) })),
-          ig: { generic_template: true, ...ig },
-        },
-      },
+      row,
       deliver: (t) => sendInstagramCards(t, cards, ctx),
       preview: cards[0]?.title ?? '[card]',
     };
@@ -186,14 +178,7 @@ async function templatePlan(tx: TenantTransaction, accountId: string, templateId
   const { text, buttons } = template.payload;
   checkInstagramButtonTemplate(target, text, buttons, ctx);
   return {
-    row: {
-      contentType: 'interactive', text, mediaUrl: null,
-      payload: {
-        kind: 'buttons', body: text,
-        buttons: buttons.map((b) => (b.type === 'postback' ? { id: b.payload, title: b.title } : { url: b.url, title: b.title })),
-        ig: { button_template: true, ...ig },
-      },
-    },
+    row,
     deliver: (t) => sendInstagramButtonTemplate(t, text, buttons, ctx),
     preview: text,
   };

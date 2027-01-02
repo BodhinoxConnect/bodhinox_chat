@@ -31,7 +31,7 @@ async function selectUses(tx: TenantTransaction, accountId: string, id: string):
     UNION ALL (SELECT 'collection', title FROM shop_collections WHERE account_id=${accountId}::uuid AND image=${ref} ORDER BY title LIMIT 20)
     UNION ALL (SELECT 'post', title FROM shop_posts WHERE account_id=${accountId}::uuid AND (image=${ref} OR body LIKE ${like}) ORDER BY title LIMIT 20)
     UNION ALL SELECT 'link_page', '' FROM shop_link_page WHERE account_id=${accountId}::uuid
-      AND (image=${ref} OR gallery @> jsonb_build_array(jsonb_build_object('id', ${id}::text)))`;
+      AND (image=${ref} OR background_video=${ref} OR gallery @> jsonb_build_array(jsonb_build_object('id', ${id}::text)))`;
 }
 
 export async function fileUses(ctx: TenantContext, id: string): Promise<FileUse[]> {

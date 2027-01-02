@@ -18,9 +18,19 @@ import type { MissingValueMode } from './personalise-flag';
 import type { ReplyRouting } from './reply-routing-flag';
 import type { CampaignProductChoice } from './campaign-products';
 
+/** Backlog 69: what an Instagram campaign sends instead of a text. */
+export interface InstagramContentChoice { type: 'template' | 'flow'; id: string }
+export interface InstagramContents {
+  templates: { id: string; name: string; kind: 'cards' | 'button'; payload: unknown }[];
+  flows: { id: string; name: string }[];
+}
+export const fetchInstagramContents = (): Promise<InstagramContents> => call('/api/broadcasts/instagram', { cache: 'no-store' }, 'Could not load the saved messages');
+
 export interface InstagramAudienceCount {
   onInstagram: number;
   eligible: number;
+  /** With a later time: of `eligible`, the ones whose 24 hours end before it. */
+  outByThen?: number;
 }
 
 /** Only the audience fields the server accepts; wizard-only fields (csvText, csvCountryCode) never travel. */
@@ -49,18 +59,19 @@ async function call<T>(url: string, init: RequestInit, fallback: string): Promis
   return payload as T;
 }
 
-export function estimateInstagramAudience(audience: AudienceConfig): Promise<InstagramAudienceCount> {
-  return call('/api/broadcasts/instagram/estimate', { method: 'POST', body: JSON.stringify({ audience: audienceBody(audience) }) },
+export function estimateInstagramAudience(audience: AudienceConfig, scheduledAt?: string): Promise<InstagramAudienceCount> {
+  return call('/api/broadcasts/instagram/estimate', { method: 'POST', body: JSON.stringify({ audience: audienceBody(audience), ...(scheduledAt ? { scheduledAt } : {}) }) },
     'Could not count the audience');
 }
 
-export async function createInstagramCampaign(input: { name: string; text: string; audience: AudienceConfig }): Promise<string> {
-  const result = await call<{ id?: unknown }>('/api/broadcasts/instagram', {
+/** The last three only with their switch (backlog 69): a server with it off refuses them. `duplicate`: an earlier try with this request id made the campaign. */
+export async function createInstagramCampaign(input: { name: string; text: string; audience: AudienceConfig; content?: InstagramContentChoice; scheduledAt?: string; clientRequestId?: string }): Promise<{ id: string; duplicate: boolean }> {
+  const result = await call<{ id?: unknown; duplicate?: unknown }>('/api/broadcasts/instagram', {
     method: 'POST',
-    body: JSON.stringify({ name: input.name, text: input.text, audience: audienceBody(input.audience) }),
+    body: JSON.stringify({ ...input, audience: audienceBody(input.audience) }),
   }, 'Could not create the campaign');
   if (typeof result.id !== 'string') throw new Error('Campaign creation returned no identifier');
-  return result.id;
+  return { id: result.id, duplicate: result.duplicate === true };
 }
 
 export function pauseCampaign(id: string): Promise<unknown> {
@@ -180,6 +191,8 @@ export interface CampaignPersonalise {
   multiNumber: boolean;
   /** Only people who opted in, and only some countries (backlog 72). */
   audienceLimits: boolean;
+  /** A saved message, a flow or a later time for an Instagram campaign (backlog 69). */
+  instagramContent: boolean;
 }
 
 /** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -190,9 +203,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean; multi_number?: boolean; audience_limits?: boolean };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean; multi_number?: boolean; audience_limits?: boolean; instagram_content?: boolean };
     return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
-      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true, multiNumber: body.multi_number === true, audienceLimits: body.audience_limits === true };
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true, multiNumber: body.multi_number === true, audienceLimits: body.audience_limits === true, instagramContent: body.instagram_content === true };
   } catch {
     return null;
   }

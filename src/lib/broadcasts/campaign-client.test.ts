@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authFetch = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/client', () => ({ authFetch }));
-import { campaignReach, fetchCampaignListTools, saveCampaignDraft } from './campaign-client';
+import { campaignReach, createInstagramCampaign, fetchCampaignListTools, saveCampaignDraft } from './campaign-client';
 import { draftSchema } from './drafts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -27,6 +27,13 @@ describe('a checked CSV on the wire', () => {
     await campaignReach(audience);
     expect(sent().audience).toEqual({ type: 'csv', csvContacts: [{ phone: '+919876543210' }] });
   });
+});
+
+it('says whether an Instagram campaign was made by an earlier try', async () => {
+  const input = { name: 'Sale', text: 'Hi', audience: { type: 'all' as const } };
+  authFetch.mockResolvedValueOnce(json({ id: 'b1', recipients: 1 }, 202)).mockResolvedValueOnce(json({ id: 'b1', recipients: 1, duplicate: true }, 202));
+  expect(await createInstagramCampaign(input)).toEqual({ id: 'b1', duplicate: false });
+  expect(await createInstagramCampaign(input)).toEqual({ id: 'b1', duplicate: true });
 });
 
 describe('fetchCampaignListTools', () => {

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, FORM_STATUS_OPS, FORM_WAIT_MAX_HOURS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS, SMS_CAMPAIGN_OUTCOMES } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
+import { maybeSentOnInstagram } from '@/lib/broadcasts/instagram-sent';
 import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
 import { SEES_EVERY_CHAT_SQL } from '@/lib/inbox/inbox-scope';
@@ -163,7 +164,10 @@ function compileCondition(accountId: string, c: AudienceCondition, contactId?: s
         AND r.broadcast_id=${c.broadcastId}::uuid AND (r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${doneSince})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
       // A deleted campaign must match nobody, or "did not receive X" would match every contact.
       const exists = Prisma.sql`EXISTS(SELECT 1 FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${c.broadcastId}::uuid)`;
-      return c.op === 'not_received' ? Prisma.sql`(${exists} AND NOT ${outcome})` : outcome;
+      if (c.op !== 'failed' && c.op !== 'not_received') return outcome;
+      // Instagram only: whoever may have got the message is in neither (an unclear send, or one a stopped worker did not note).
+      const unclear = maybeSentOnInstagram(accountId, c.broadcastId, contactId);
+      return c.op === 'not_received' ? Prisma.sql`(${exists} AND NOT ${outcome} AND NOT ${unclear})` : Prisma.sql`(${outcome} AND NOT ${unclear})`;
     }
     case 'custom_field': {
       const value = Prisma.sql`(SELECT v.value FROM contact_custom_values v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id AND v.custom_field_id=${c.fieldId}::uuid)`;

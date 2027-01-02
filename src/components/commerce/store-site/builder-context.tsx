@@ -16,6 +16,7 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import type { ShopChange } from "@/lib/ai/shop-changer-limits";
+import { withoutPageDesign } from "@/lib/commerce/page-design-config";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection, withoutBlock } from "@/lib/commerce/shop-sections";
@@ -702,7 +703,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (ref.startsWith("media:")) return mediaUrls[ref.slice(6)] ?? null;
     return /^https:\/\//.test(ref) ? ref : null;
   }, [mediaUrls]);
-  const theme = useMemo(() => resolveTheme(doc.template, doc.theme), [doc.template, doc.theme]);
+  const theme = useMemo(() => resolveTheme(doc.template, view.pageDesign ? doc.theme : withoutPageDesign(doc.theme)), [doc.template, doc.theme, view.pageDesign]);
 
   return (
     <Context.Provider value={{

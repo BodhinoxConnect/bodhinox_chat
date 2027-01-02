@@ -44,8 +44,8 @@ data or send messages, add `"WACRM_ENABLE_WRITES": "true"` (and
 
 - **Reads (always on):** `whoami`, contacts (list/get), conversations
   (list/get), messages (list), broadcast status.
-- **Writes (opt-in):** send a message, create/update a contact.
-- **Broadcasts (opt-in):** launch a template broadcast — requires an
+- **Writes (opt-in):** prepare and send a message, create/update a contact.
+- **Broadcasts (opt-in):** prepare and launch a template broadcast — requires an
   explicit `confirm` and is marked destructive.
 
 ## Safety
@@ -53,6 +53,9 @@ data or send messages, add `"WACRM_ENABLE_WRITES": "true"` (and
 Because sending WhatsApp messages is a real side effect, the server is
 **read-only until you opt in**, layered on top of the API key's own
 scopes. Give an assistant a read-only key and read-only config and it
-physically cannot send anything. See the
+physically cannot send anything. With access levels on
+(`API_KEY_ACCESS_LEVELS_ENABLED`), give it a key with a level: read only,
+prepare (reads and previews, never changes or sends anything) or send after
+confirmation (may also change contacts; each send needs the one-time confirmation of its preview, checked by the server). See the
 [server README](../mcp-server/README.md) for the full tool list and
 safety model.

@@ -87,7 +87,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       const known = code === 'over_budget_cap' && draft.totalBudget !== null ? 'over_total_cap' : code;
-      toast.error(['currency_not_supported', 'end_date_passed', 'no_scheduled_time', 'over_total_cap'].includes(known) ? tAds(`create.errors.${known}`) : t('actionFailed'));
+      toast.error(['currency_not_supported', 'end_date_passed', 'no_scheduled_time', 'over_total_cap', 'pixel_not_available'].includes(known) ? tAds(`create.errors.${known}`) : t('actionFailed'));
     } finally {
       setBusy(null);
     }
@@ -162,7 +162,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
                 )}
               </>
             )}
-            detail={[d.status === 'failed' && failedWhy(d.lastErrorCode), t(`kinds.${d.kind}`), budget(d), d.runTimes && runTimesText(locale, d.runTimes), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
+            detail={[d.status === 'failed' && failedWhy(d.lastErrorCode), t(`kinds.${d.sales ? 'website_sales' : d.kind}`), budget(d), d.runTimes && runTimesText(locale, d.runTimes), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
             action={canManage && (d.status === 'unknown' || d.status === 'failed') ? (
               <>
                 {d.status === 'failed' && onTryAgain && startsNewAd(d) && (

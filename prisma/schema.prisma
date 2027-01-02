@@ -1040,6 +1040,8 @@ model api_keys {
   previous_key_hash String?
   previous_key_expires_at DateTime? @db.Timestamptz(6)
   expiry_reminded_for DateTime? @db.Timestamptz(6)
+  /// Backlog 290: 'read' | 'prepare' | 'send'; null = the scopes alone decide.
+  access_level String?
   @@unique([account_id, id])
   // 20270323200100_api_keys_previous_hash_idx (built CONCURRENTLY by the SQL, WHERE previous_key_hash IS NOT NULL).
   @@index([previous_key_hash], map: "api_keys_previous_key_hash_idx")
@@ -1121,6 +1123,26 @@ model api_request_log {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270429100010 (backlog 290): one row per message or campaign prepared through the public API. Worker role only. Digests, no
+/// readable text or number; result is the campaign's id and counts. Valid for 10 minutes, deleted after a day.
+model api_send_confirmations {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  api_key_id String @db.Uuid
+  /// 'message' | 'conversation_message' | 'campaign'
+  kind String
+  token_hash String
+  binding String
+  state String
+  expires_at DateTime @db.Timestamptz(6)
+  used_at DateTime? @db.Timestamptz(6)
+  result Json? @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, token_hash])
+  @@index([account_id, expires_at], map: "api_send_confirmations_expires_idx")
 }
 
 /// 20270411200000 (v3.2-e): one bulk contact update asked for through the public API. Worker role only. items (contact data)
@@ -5014,7 +5036,7 @@ model meta_ad_drafts {
   connection_id String @db.Uuid
   ad_account_id String
   page_id String
-  /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website'
+  /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website' | 'messenger' | 'website_sales' (a website ad aimed at sales)
   kind String
   name String
   /// Empty with a total budget (lifetime_budget_minor).
@@ -5037,7 +5059,7 @@ model meta_ad_drafts {
   whatsapp_number String?
   welcome_message String?
   publish Boolean @default(false)
-  /// 'queued' | 'queued_total' (being made with a total budget) | 'created' | 'failed' | 'unknown' | 'discarded'
+  /// 'queued' | 'queued_total' (being made with a total budget) | 'queued_sales' (being made, aimed at sales) | 'created' | 'failed' | 'unknown' | 'discarded'
   status String @default("queued")
   /// 'campaign' | 'adset' | 'creative' | 'ad' | 'done'
   step String @default("campaign")
@@ -5072,6 +5094,9 @@ model meta_ad_drafts {
   lifetime_budget_minor BigInt?
   /// { days (0 = Sunday), fromHour, toHour } in the ad account's time zone; empty = all the time
   run_times Json?
+  /// Only for 'website_sales': the ad account's Meta pixel and the event Meta looks for (20270429110000)
+  sales_pixel_id String?
+  sales_event String?
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_drafts_recent")
 }
@@ -5978,6 +6003,12 @@ model shop_link_page {
   seo_description String?
   /// Backlog 302: [{ id: media_objects.id, alt }] in the order shown.
   gallery Json @default("[]")
+  /// Backlog 297: filled | soft | shadow | hard; null is the outline.
+  button_look String?
+  /// Backlog 297: media:<media_objects.id> of an MP4.
+  background_video String?
+  /// Backlog 297: the video also plays on phones.
+  background_video_phones Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

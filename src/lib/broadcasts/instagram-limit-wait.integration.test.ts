@@ -216,6 +216,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Instagram campaign while an account is 
     expect(jobs[0].payload).toMatchObject({ scope: 'failed', recipientIds: a.map((p) => p.row).sort() });
     // Somebody who failed for another reason since is not part of it.
     await q("UPDATE broadcast_recipients SET status='failed', error_message='later' WHERE id=$1", [b[0].row]);
+    await q("UPDATE outbound_intents SET status='failed', result=NULL WHERE account_id=$1 AND idempotency_key LIKE $2", [pair.a.accountId, `%${b[0].row}%`]);
     await work(id, new Date(until!.getTime() + 1000));
     expect(accepted).toEqual([...ids(b), ...ids(a)]);
     expect([await states(a), await states(b)]).toEqual([['sent', 'sent'], ['failed: later']]);

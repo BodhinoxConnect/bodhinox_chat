@@ -2,6 +2,7 @@
 // draft's Edit (?from=<id>): the campaign's name, channel, message, variable
 // mappings, fixed send values and audience. Pure; unit-tested.
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import { storedInstagramContent } from '@/lib/broadcasts/instagram-content-flag';
 import { audienceLimitsOf } from '@/lib/broadcasts/audience-limits-flag';
 import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import {
@@ -14,6 +15,8 @@ export interface WizardPrefill {
   name: string;
   channel: 'whatsapp' | 'instagram';
   text: string;
+  /** Backlog 69: the saved message or flow of a copied Instagram campaign; as it is now, not as it was sent. */
+  content: { type: 'template' | 'flow'; id: string } | null;
   templateName: string | null;
   templateLanguage: string | null;
   variables: Record<string, VariableMapping>;
@@ -68,10 +71,12 @@ export function prefillFromBroadcast(row: SourceRow, copyName?: (name: string) =
     ...audienceLimitsOf(af),
   };
   const instagram = row.channel === 'instagram';
+  const content = instagram ? storedInstagramContent(raw) : null;
   return {
     name: copyName ? copyName(row.name) : row.name,
     channel: instagram ? 'instagram' : 'whatsapp',
     text: instagram ? row.message_text ?? '' : '',
+    content: !content ? null : content.kind === 'flow' ? { type: 'flow', id: content.flow_id } : { type: 'template', id: content.template_id },
     templateName: instagram ? null : row.template_name || null,
     templateLanguage: instagram ? null : row.template_language || null,
     variables: instagram ? {} : variables,

@@ -77,6 +77,7 @@ describe('create ad sections', () => {
 
   it('keeps them disabled until each of the first three sections is valid', () => {
     expect(adReady(adSectionsValid({ ...valid, account: '' }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, pixelMissing: true }))).toBe(false);
     expect(adReady(adSectionsValid({ ...valid, name: '  ' }))).toBe(false);
     expect(adReady(adSectionsValid({ ...valid, budgetMinor: null }))).toBe(false);
     expect(adReady(adSectionsValid({ ...valid, countries: [] }))).toBe(false);
