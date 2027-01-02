@@ -48,6 +48,11 @@ export function usesPickPlaceholders(text: string): boolean {
   return /\{\{contact\.product(?:pick|link)[|}]/.test(text);
 }
 
+/** Whether a text shows one of them without a fallback, so it must not go out to a person who has no recommended product. */
+export function needsPick(text: string): boolean {
+  return /\{\{contact\.product(?:pick|link)(?:\|\s*)?\}\}/.test(text);
+}
+
 /** Custom field ids a text refers to. */
 export function customPlaceholderIds(text: string): string[] {
   const ids = new Set<string>();

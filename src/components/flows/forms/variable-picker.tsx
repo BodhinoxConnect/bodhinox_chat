@@ -215,6 +215,7 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
           <label htmlFor={`${id ?? "variable"}-fallback`} className="mb-1 block text-[11px] text-muted-foreground">{t("fallback")}</label>
           <Input id={`${id ?? "variable"}-fallback`} value={fallback} maxLength={100} onChange={(e) => setFallback(e.target.value)} className="h-8 text-xs" />
           <p className="mt-1 text-[10px] text-muted-foreground">{t("fallbackHelp")}</p>
+          {productPicks && <p className="mt-1 text-[10px] text-muted-foreground">{t("productPickHelp")}</p>}
         </div>
       </PopoverContent>
     </Popover>

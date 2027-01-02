@@ -6357,6 +6357,7 @@
       "linkKey": "Ref link key",
       "linkData": "Ref link extra data",
       "productpick": "Recommended product",
+      "productPickHelp": "Recommended product: if none fits the person and this field is empty, the message is not sent. The flow goes on along the Failed path if it is connected, else at the next step.",
       "productlink": "Link to the recommended product"
     },
     "saveTo": {

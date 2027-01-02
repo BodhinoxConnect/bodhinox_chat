@@ -45,7 +45,7 @@ vi.mock('@/lib/analytics/conversion-log', async (importOriginal) => ({
 import { chooseRandomizerPath, pickVar, randomizerPaths, stickyBucket, validSplit } from './nodes/randomizer';
 import { definitionHash } from './versions';
 import { dateInstant, insideWindow, maxWaitMs, nextAllowedInstant, planSmartDelay } from './nodes/smart-delay';
-import { fillPlaceholders, usesPickPlaceholders } from './placeholders';
+import { fillPlaceholders, needsPick, usesPickPlaceholders } from './placeholders';
 import { cursorVar, flowPhoneDigits, queuedFlowStarts, runActions, START_AFTER_VAR, type ActionsContext } from './nodes/actions';
 import { effectiveTriggers } from './flow-triggers';
 import { byPrecedence, isTestUsername, keywordTriggerMatches, normalizeTestUsername } from './triggers';
@@ -177,6 +177,7 @@ describe('placeholders', () => {
   it('fills the recommended product and its link, or the fallback without one (backlog 357)', () => {
     const TEXT = 'Try {{contact.productpick|our shop}} {{contact.productlink}}';
     expect([usesPickPlaceholders(TEXT), usesPickPlaceholders('{{contact.productlink}}'), usesPickPlaceholders('Hi {{contact.name}}')]).toEqual([true, true, false]);
+    expect([needsPick(TEXT), needsPick('{{contact.productpick|our shop}}'), needsPick('{{contact.productpick|}}'), needsPick('{{contact.name}}')]).toEqual([true, false, true, false]);
     expect(fillPlaceholders(TEXT, {}, {}, { fields: { productpick: 'Blue mug', productlink: 'https://x.test/p/1' }, custom: {} })).toBe('Try Blue mug https://x.test/p/1');
     expect(fillPlaceholders(TEXT, {}, {}, { fields: {}, custom: {} })).toBe('Try our shop ');
   });

@@ -44,7 +44,7 @@ import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateRe
 import { storeOrderMarketingRefused } from "@/lib/commerce/store-order-marketing";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
-import { aiFollowUp, aiReplyTurn, channelFailurePort, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
+import { aiFollowUp, aiReplyTurn, channelFailurePort, endRun, goalTurn, handOffUnavailable, interpolateVars, lacksPick, NO_PICK_REASON, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, stepLacksPick, textValues } from "./engine/control";
 import { isLimitWait } from "./limit-wait";
 import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
@@ -202,6 +202,23 @@ async function advanceSteps(
         currentKey = failure;
         continue;
       }
+    }
+
+    // Backlog 357: a message that shows the recommended product, without a fallback, to a person no product fits: left out, like a template
+    // the person may not get. The Failed path when it is connected, else the next step. Before the step's outbound intent.
+    if (await stepLacksPick(run, node)) {
+      const failure = await takeSendFailurePath(db, run, node, NO_PICK_REASON);
+      if (failure) {
+        currentKey = failure;
+        continue;
+      }
+      await logEvent(db, run.id, "error", node.node_key, { reason: NO_PICK_REASON, node_type: node.node_type });
+      if (!node.config.next_node_key) {
+        await endRun(db, run.id, "completed", NO_PICK_REASON);
+        return { outcome: "completed" };
+      }
+      currentKey = node.config.next_node_key as string;
+      continue;
     }
 
     if (node.node_type === "start") {
@@ -1550,6 +1567,8 @@ async function handleReplyForActiveRun(
     // failure here is logged but does not end the run — the customer
     // still has the original prompt on screen and can retry.
     try {
+      // The prompt is still on the customer's screen; a refused day sends its own words.
+      if (!dateRefusal && await stepLacksPick(run, currentNode)) throw new Error(NO_PICK_REASON);
       if (currentNode.node_type === "send_buttons") {
         await sendButtonsAndSuspend(db, run, currentNode);
       } else if (currentNode.node_type === "send_list") {
@@ -1597,6 +1616,7 @@ async function sendFallbackMessage(
   const message = policy.fallback_message;
   if (!message) return;
   try {
+    if (await lacksPick(run, message.text, `flow-fallback:${run.id}:${inboundMessageId}`)) throw new Error(NO_PICK_REASON);
     const ws = await textValues(run, message.text);
     const text = interpolateVars(message.text, run.vars, ws);
     const base = { accountId: run.account_id, userId: run.user_id, conversationId: run.conversation_id!, contactId: run.contact_id! };

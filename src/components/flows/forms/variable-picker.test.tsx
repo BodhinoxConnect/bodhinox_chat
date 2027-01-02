@@ -26,7 +26,9 @@ it("offers the recommended product and its link only while they are on", () => {
     h.editor = editor;
     expect(list()).toContain("{{contact.name}}");
     expect(list()).not.toContain("contact.product");
+    expect(list()).not.toContain("productPickHelp");
   }
   h.editor = { productPicks: true };
   for (const token of ["{{contact.productpick}}", "{{contact.productlink}}"]) expect(list().split(token)).toHaveLength(2);
+  expect(list()).toContain("Flows.variables.productPickHelp");
 });

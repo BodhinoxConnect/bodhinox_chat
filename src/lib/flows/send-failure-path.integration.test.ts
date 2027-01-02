@@ -30,6 +30,7 @@ const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DATABASE_URL;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
+process.env.APP_URL ??= 'https://app.example.test';
 
 const A = randomUUID(), B = randomUUID(), userA = randomUUID(), userB = randomUUID();
 const userOf = (account: string) => (account === A ? userA : userB);
@@ -143,6 +144,68 @@ describe.skipIf(!ownerUrl || !workerUrl)('Failed path of a message step (Postgre
     expect(await paths(run)).toHaveLength(1);
     expect(await runRow(run)).toMatchObject({ status: 'completed', vars: { last_error_code: 'meta_131026' } });
     expect(await q("SELECT 1 FROM flow_run_events WHERE flow_run_id=$1 AND event_type='handoff'", [run])).toEqual([]);
+  });
+
+  describe('a message with the recommended product (backlog 357)', () => {
+    const PICK = 'You may like {{contact.productpick}}: {{contact.productlink}}';
+    let bestSeller = '';
+    /** first shows the pick (a text, or the template's values) -> second; `extra` is merged into first. */
+    async function pickFlow(type: 'send_message' | 'send_template', extra: Record<string, unknown> = {}): Promise<string> {
+      const id = await flow({ failure: '' });
+      const cfg = type === 'send_message' ? { text: PICK } : { template_name: 'come_back', language: 'en', body_params: ['{{contact.productpick}}', '{{contact.productlink}}'] };
+      await q("UPDATE flow_nodes SET node_type=$2, config=$3 WHERE flow_id=$1 AND node_key='first'", [id, type, JSON.stringify({ ...cfg, next_node_key: 'second', delay_seconds: 60, ...extra })]);
+      await q("INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,'second','send_message',$3)", [A, id, JSON.stringify({ text: 'Second', next_node_key: 'done' })]);
+      return id;
+    }
+    const leftOut = async (run: string) => q("SELECT node_key FROM flow_run_events WHERE flow_run_id=$1 AND event_type='error' AND payload->>'reason'='no_recommended_product'", [run]);
+    beforeAll(async () => {
+      await q("INSERT INTO shop_storefronts(account_id,handle,published,template) VALUES($1,$2,true,'wellness')", [A, `fp-${A.slice(0, 8)}`]);
+      bestSeller = (await q("INSERT INTO shop_products(account_id,name,status,content_reviewed_at) VALUES($1,'Blue mug','published',now()) RETURNING id", [A]))[0].id;
+      await q("INSERT INTO shop_variants(account_id,product_id,sku,price_minor,track_inventory) VALUES($1,$2,'FP-1',1000,false)", [A, bestSeller]);
+    });
+    beforeEach(() => vi.stubEnv('PRODUCT_PICKS_ENABLED', 'true'));
+    const fits = (on: boolean) => (on ? q('INSERT INTO shop_product_pairs(account_id,product_id,suggested_id,orders) VALUES($1,$2,$2,5)', [A, bestSeller]) : q('DELETE FROM shop_product_pairs WHERE account_id=$1', [A]));
+
+    it.each(['send_message', 'send_template'] as const)('%s is left out when no product fits, and the flow goes on', async (type) => {
+      const run = await addRun(await pickFlow(type));
+      await fire(run);
+      expect([h.template.mock.calls.length, texts(), await intents(run)]).toEqual([0, ['Second'], [['second', 'accepted']]]);
+      expect(await leftOut(run)).toEqual([{ node_key: 'first' }]);
+      expect(await runRow(run)).toMatchObject({ status: 'completed' });
+    });
+
+    it('goes along the connected Failed path, and ends without a next step; nobody is handed over', async () => {
+      const failed = await addRun(await pickFlow('send_template', { failure_next: 'backup' })), last = await addRun(await pickFlow('send_template', { next_node_key: '' }));
+      await fire(failed);
+      expect([texts(), h.template.mock.calls.length]).toEqual([['Backup'], 0]);
+      expect(await runRow(failed)).toMatchObject({ status: 'completed', vars: { last_error_code: 'no_recommended_product' } });
+      await fire(last);
+      expect(await runRow(last)).toMatchObject({ status: 'completed', end_reason: 'no_recommended_product' });
+      expect(await q("SELECT 1 FROM flow_run_events WHERE flow_run_id=ANY($1::uuid[]) AND event_type='handoff'", [[failed, last]])).toEqual([]);
+      expect(texts()).toEqual(['Backup']);
+    });
+
+    it('goes out with a fallback, with a product, and not with the switch off', async () => {
+      const text = 'Try {{contact.productpick|our shop}}';
+      await fire(await addRun(await pickFlow('send_message', { text })));
+      expect(texts()).toEqual(['Try our shop', 'Second']);
+      await fits(true);
+      await fire(await addRun(await pickFlow('send_message')));
+      expect(texts()[2]).toMatch(new RegExp(`^You may like Blue mug: https?://.+/p/${bestSeller}$`));
+      vi.stubEnv('PRODUCT_PICKS_ENABLED', '');
+      const off = await addRun(await pickFlow('send_message'));
+      await fire(off);
+      expect(await leftOut(off)).toHaveLength(1);
+      expect(texts().slice(4)).toEqual(['Second']);
+      await fits(false);
+    });
+
+    it('a step that was sent before the worker died is not called left out when nothing fits any more', async () => {
+      const run = await addRun(await pickFlow('send_message'));
+      await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,'accepted','{\"whatsapp_message_id\":\"wamid.before\"}')", [A, `${A}:flow:${run}:first:2:0`]);
+      await fire(run);
+      expect([await leftOut(run), texts()]).toEqual([[], ['Second']]);
+    });
   });
 
   it('the same after a closed window, even when the customer has written since', async () => {

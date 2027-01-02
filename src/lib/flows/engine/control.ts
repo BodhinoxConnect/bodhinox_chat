@@ -17,7 +17,8 @@ import { instagramLimitProtectionEnabled } from "@/lib/instagram/config";
 import { instagramAiReadable } from "@/lib/instagram/ai-readable";
 import { holdForLimit, parkIfPaused, StepStoppedError, waitedFollowUp } from "./limit-hold";
 import { productPicksEnabled } from "@/lib/commerce/product-picks-config";
-import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, usesPickPlaceholders, type PlaceholderContact } from "../placeholders";
+import { SEND_FAILURE_NODE_TYPES } from "../send-failure-port";
+import { customPlaceholderIds, fillPlaceholders, needsPick, usesContactPlaceholders, usesPickPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
 import { planSmartDelay } from "../nodes/smart-delay";
 import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
@@ -68,9 +69,40 @@ export type WithContact = Record<string, string> & { [CONTACT_VALUES]?: Placehol
 export async function textValues(run: Pick<FlowRunRow, "account_id" | "contact_id" | "conversation_id">, text: string): Promise<Record<string, string>> {
   const ws = await workspaceValuesFor(run.account_id, text);
   if (!run.contact_id || !usesContactPlaceholders(text)) return ws;
+  const found = foundPicks.get(run);
   const contact = await loadPlaceholderContact(run.account_id, run.contact_id, run.conversation_id, customPlaceholderIds(text),
-    productPicksEnabled() && usesPickPlaceholders(text));
+    !found && productPicksEnabled() && usesPickPlaceholders(text));
+  if (found && contact.fields) Object.assign(contact.fields, { productpick: found.name, productlink: found.url });
   return Object.assign({ ...ws }, { [CONTACT_VALUES]: contact }) as WithContact;
+}
+
+/** The product lacksPick just found for a run: the message shows that one, also when it sells out in between. */
+const foundPicks = new WeakMap<object, { name: string; url: string }>();
+
+/**
+ * Backlog 357: true when a text needs the contact's recommended product (no fallback) and there is none, also while the switch is off:
+ * the message must be left out. Not for a send (`intentKey`) that went out already or may have: its own intent answers it.
+ */
+export async function lacksPick(run: Pick<FlowRunRow, "account_id" | "contact_id">, text: string, intentKey: string): Promise<boolean> {
+  foundPicks.delete(run);
+  if (!needsPick(text)) return false;
+  // Loaded here: it brings the shop code along, which most flows do not need.
+  const { campaignPick } = await import("@/lib/commerce/product-picks");
+  const { pick, sent } = await campaignPick(run.account_id, run.contact_id ?? undefined, [intentKey]);
+  if (pick) foundPicks.set(run, pick);
+  return !pick && !sent.size;
+}
+
+/** Why a step's message was left out (event and Failed path). */
+export const NO_PICK_REASON = "no_recommended_product";
+/** A payment step is not among them: a payment is never dropped for want of a recommendation. */
+const PICK_STEPS: ReadonlySet<string> = new Set([...SEND_FAILURE_NODE_TYPES, "ig_private_reply"]);
+
+/** lacksPick for a message step. Its backup SMS and the actions after an answer are not part of the message. */
+export async function stepLacksPick(run: FlowRunRow, node: FlowNodeRow): Promise<boolean> {
+  if (!PICK_STEPS.has(node.node_type)) return false;
+  const text = JSON.stringify({ ...node.config, fallback_rule: undefined, on_success_actions: undefined });
+  return lacksPick(run, text, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`);
 }
 
 /** The contact's own fields, Instagram username (this conversation's account), the named custom fields and, when asked for, their recommended product. */
