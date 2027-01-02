@@ -2,7 +2,20 @@
 
 Off by default: `CLEVERTAP_ENABLED`. One CleverTap project per workspace, connected by an admin with its region, project ID and passcode.
 
-**State on 2 January 2027:** the server part is built (connection, sending, webhook). The settings card is not built yet, so do not switch it on. Nothing was ever sent to CleverTap: the tests use answers written from the public pages below.
+**State on 2 January 2027:** the server part (connection, sending, webhook) and the settings card are built. Keep it off until the list at the end of this page was gone through with a real account. Nothing was ever sent to CleverTap: the tests use answers written from the public pages below.
+
+## The card
+
+Settings, Integrations, CleverTap (`src/components/settings/integrations/clevertap-card.tsx`). Only admins see it, and only while `CLEVERTAP_ENABLED` is on for web; there is no build variable.
+
+- **Connect:** region, project ID and passcode are tested with CleverTap, then stored. "Enter the passcode again" in the menu tests and replaces the passcode of the same project, and asks again for refused deletions. For another project disconnect first.
+- **What goes out:** the contact details and events below, and "Send all contacts", which asks first.
+- **Webhook:** the address, the header and its secret (shown once; a new one can be made in the menu), and the newest 20 calls with what became of them. Calls need the plan feature `api_access`; the card says so where it is missing.
+- **Take over opt-outs:** off, with a warning in view and a question before it goes on.
+- **Disconnect:** asks first, and says how many delete requests CleverTap has not accepted yet, because they are dropped.
+- **Custom roles:** every change but disconnecting also needs Manage in Contacts.
+
+With the switch off the card is hidden, so disconnect before switching off for good (the address for it, `DELETE /api/integrations/clevertap`, still answers).
 
 ## What goes out
 

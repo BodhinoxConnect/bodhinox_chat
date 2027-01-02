@@ -51,7 +51,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion' | 'crmProposal' | 'contactView' | 'contactAddress', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion' | 'crmProposal' | 'contactView' | 'contactAddress' | 'clevertap', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -1114,6 +1114,10 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     indiamartLead: await one(`WITH c AS (INSERT INTO indiamart_connections(account_id,credentials_enc,key_fingerprint,key_last4)
       VALUES($1,'test-only',encode(sha256(convert_to($2,'UTF8')),'hex'),'p15x') RETURNING id)
       INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id) SELECT $1,c.id,$2 FROM c`, [a, randomUUID()]),
+    // Backlog 276: a connected CleverTap project with one webhook receipt; the settings route must show only the caller's own.
+    clevertap: await one(`WITH c AS (INSERT INTO clevertap_connections(account_id,region,project_id,passcode_enc,hook_key,hook_secret_hash)
+      VALUES($1,'in1','P15-TEST','test-only',$2,repeat('0',64)) RETURNING account_id)
+      INSERT INTO clevertap_receipts(id,account_id,dedupe_key) SELECT gen_random_uuid(),account_id,repeat('0',64) FROM c`, [a, randomUUID().replaceAll('-', '')]),
     webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
       [a, randomUUID().replaceAll('-', '').slice(0, 12), `p15 form ${tag}`, JSON.stringify({ version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Send',
         fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] }] }), u]),
@@ -1315,14 +1319,16 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       // v2.3-a: SMS (SMS_ENABLED set below).
       ['sms/connection', 'GET'], ['sms/senders', 'GET'], ['sms/templates', 'GET'], ['sms/messages', 'GET'],
       // ie-g: the IndiaMART connection and its newest enquiries (INDIAMART_ENABLED set below).
-      ['integrations/indiamart', 'GET'], ['integrations/indiamart/leads', 'GET']];
+      ['integrations/indiamart', 'GET'], ['integrations/indiamart/leads', 'GET'],
+      // Backlog 276: the CleverTap connection and its newest webhook receipts (CLEVERTAP_ENABLED set below).
+      ['integrations/clevertap', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', TEMPLATE_REPORTS_ENABLED: 'true', CAMPAIGN_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true', ...CLICK_DETAILS_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', CLEVERTAP_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', TEMPLATE_REPORTS_ENABLED: 'true', CAMPAIGN_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true', ...CLICK_DETAILS_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {

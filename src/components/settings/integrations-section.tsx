@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Store, Truck, Video, Webhook, Workflow } from 'lucide-react';
+import { ChartNoAxesColumn, Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Store, Truck, Video, Webhook, Workflow } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { NoAccess } from '@/components/auth/no-access';
@@ -20,6 +20,7 @@ import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/p
 import { AutomationToolsCard, useAutomationTools } from './automation-tools-card';
 import { IncomingHooksCard } from './incoming-hooks-card';
 import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
+import { ClevertapCard, loadClevertapSettings } from './integrations/clevertap-card';
 import { CrmCard, useCrmConnections } from './integrations/crm-card';
 import { EmailToolsCard, loadConnection as loadMailchimp } from './integrations/email-tools-card';
 import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
@@ -47,7 +48,7 @@ export function stateFor(rows: IntegrationHealthRow[] | null, kind: IntegrationK
 }
 
 export type IntegrationApp = 'shopify' | 'woocommerce' | 'zoom' | 'shiprocket' | 'delhivery' | 'shipway' | 'meta-ads' | 'sheets'
-  | 'crm' | 'mailchimp' | 'indiamart' | 'incomingHooks' | 'automationTools';
+  | 'crm' | 'mailchimp' | 'indiamart' | 'clevertap' | 'incomingHooks' | 'automationTools';
 
 /** The page that shows a stored connection (pure); null for one that lives in another section. */
 export function appForRow(row: Pick<IntegrationHealthRow, 'kind' | 'label'>): IntegrationApp | null {
@@ -60,13 +61,15 @@ export function appForRow(row: Pick<IntegrationHealthRow, 'kind' | 'label'>): In
   }
 }
 
-/** Google Sheets', Mailchimp's and IndiaMART's own state: the health list does not hold them. */
+/** Google Sheets', Mailchimp's, IndiaMART's and CleverTap's own state: the health list does not hold them. */
 function useOtherStates(admin: boolean) {
   const [sheets, setSheets] = useState<HealthState | null | undefined>();
   // Mailchimp hides itself (undefined) while its server switch is off, and for people who are not admins.
   const [mailchimp, setMailchimp] = useState<HealthState | null | undefined>();
   // ie-g: the same for IndiaMART (INDIAMART_ENABLED, admins only).
   const [indiamart, setIndiamart] = useState<HealthState | null | undefined>();
+  // Backlog 276: the same for CleverTap (CLEVERTAP_ENABLED, admins only).
+  const [clevertap, setClevertap] = useState<HealthState | null | undefined>();
   useEffect(() => {
     let live = true;
     void authFetch('/api/integrations/google-sheets', { cache: 'no-store' })
@@ -84,10 +87,13 @@ function useOtherStates(admin: boolean) {
       void loadIndiamartSettings().then((settings) => {
         if (live && settings !== undefined) setIndiamart(settings.connection === null ? null : settings.connection.status === 'key_invalid' ? 'attention' : 'ok');
       });
+      void loadClevertapSettings().then((settings) => {
+        if (live && settings !== undefined) setClevertap(settings.connection === null ? null : settings.connection.status === 'key_invalid' ? 'attention' : 'ok');
+      });
     }
     return () => { live = false; };
   }, [admin]);
-  return { sheets, mailchimp, indiamart };
+  return { sheets, mailchimp, indiamart, clevertap };
 }
 
 export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
@@ -131,6 +137,8 @@ export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
       case 'mailchimp': return emailToolsUiEnabled() && page(app, 'Mailchimp', <EmailToolsCard />);
       // ie-g: IndiaMART enquiries, admins only; the card shows itself only while INDIAMART_ENABLED is on.
       case 'indiamart': return canEditSettings && page(app, 'IndiaMART', <IndiamartCard />);
+      // Backlog 276: CleverTap, admins only; the card shows itself only while CLEVERTAP_ENABLED is on.
+      case 'clevertap': return canEditSettings && page(app, 'CleverTap', <ClevertapCard />);
       case 'incomingHooks': return incomingHooksUiEnabled() && page(app, t('apps.incomingHooks.name'), <IncomingHooksCard />);
       case 'automationTools': return automationTools && page(app, t('apps.automationTools.name'),
         <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />);
@@ -158,7 +166,7 @@ function IntegrationList({ crm, automationTools, admin, onOpen }: { crm: boolean
   const health = useIntegrationHealth();
   const { limited, roleFor } = useAreaAccess();
   const open = (apps: App[]) => (limited ? apps.filter((app) => roleFor(appArea(app.id)) !== null) : apps);
-  const { sheets, mailchimp, indiamart } = useOtherStates(admin);
+  const { sheets, mailchimp, indiamart, clevertap } = useOtherStates(admin);
 
   type App = SettingsApp<IntegrationApp>;
   /** An app whose state the health list holds: the worst of its connections, and the account of the only one. */
@@ -187,6 +195,7 @@ function IntegrationList({ crm, automationTools, admin, onOpen }: { crm: boolean
     ...(crm ? [stored('crm', t('apps.crm.name'), Contact, t('apps.crm.text'))] : []),
     ...(mailchimp !== undefined ? [{ id: 'mailchimp' as const, name: 'Mailchimp', text: t('apps.mailchimp.text'), icon: Mail, state: mailchimp }] : []),
     ...(indiamart !== undefined ? [{ id: 'indiamart' as const, name: 'IndiaMART', icon: Store, state: indiamart }] : []),
+    ...(clevertap !== undefined ? [{ id: 'clevertap' as const, name: 'CleverTap', icon: ChartNoAxesColumn, state: clevertap }] : []),
   ];
   const tools: App[] = [
     ...(incomingHooksUiEnabled() ? [{ id: 'incomingHooks' as const, name: t('apps.incomingHooks.name'), text: t('apps.incomingHooks.text'), icon: Webhook }] : []),

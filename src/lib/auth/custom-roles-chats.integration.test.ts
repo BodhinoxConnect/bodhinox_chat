@@ -328,17 +328,24 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
       await call(member, () => import('@/app/api/integrations/crm/[provider]/backfill/route'), '/api/integrations/crm/hubspot/backfill', { provider: 'hubspot' }, 'POST', {}),
       await call(member, () => import('@/app/api/integrations/email-tools/mailchimp/route'), '/api/integrations/email-tools/mailchimp', {}, 'POST', {}),
       await call(member, () => import('@/app/api/integrations/google-sheets/connect/route'), '/api/integrations/google-sheets/connect', {}, 'POST', {}),
+      await call(member, () => import('@/app/api/integrations/clevertap/route'), '/api/integrations/clevertap', {}, 'POST', {}),
+      await call(member, () => import('@/app/api/integrations/clevertap/route'), '/api/integrations/clevertap', {}, 'PATCH', {}),
+      await call(member, () => import('@/app/api/integrations/clevertap/send-all/route'), '/api/integrations/clevertap/send-all', {}, 'POST'),
+      await call(member, () => import('@/app/api/integrations/clevertap/secret/route'), '/api/integrations/clevertap/secret', {}, 'POST'),
     ].map((answer) => answer.status);
     vi.stubEnv('WEB_FORMS_ENABLED', 'true');
     vi.stubEnv('INDIAMART_ENABLED', 'true');
     vi.stubEnv('CRM_BACKFILL_ENABLED', 'true');
     vi.stubEnv('EMAIL_TOOLS_ENABLED', 'true');
+    vi.stubEnv('CLEVERTAP_ENABLED', 'true');
     await give('admin', everything({ chats: 'none', contacts: 'none' }));
     expect(await lists()).toEqual([403, 403, 403, 403]);
-    expect(await sends()).toEqual([403, 403, 403, 403]);
+    expect(await sends()).toEqual(Array(8).fill(403));
     await give('admin', everything({ contacts: 'viewer' }));
     expect(await lists()).toEqual([200, 404, 404, 200]);
-    expect(await sends()).toEqual([403, 403, 403, 403]);
+    expect(await sends()).toEqual(Array(8).fill(403));
+    // Disconnecting stops the sending, so it needs the settings only.
+    expect((await call(member, () => import('@/app/api/integrations/clevertap/route'), '/api/integrations/clevertap', {}, 'DELETE')).status).toBe(200);
     await give('admin', everything({}));
     expect(await sends()).not.toContain(403);
   });

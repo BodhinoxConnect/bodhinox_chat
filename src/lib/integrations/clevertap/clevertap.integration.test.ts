@@ -151,6 +151,31 @@ describe.skipIf(!fixtureDatabaseUrls())('CleverTap (backlog 276, real database)'
     expect((await SEND_ALL(await request(b, 'admin', 'POST', '/send-all'))).status).toBe(404);
   });
 
+  it('the settings routes read and change the own workspace only', async () => {
+    await connect(a);
+    const other = await connect(b);
+    const gone = await person(b);
+    await q('DELETE FROM contacts WHERE id=$1', [gone.id]);
+    await person(b);
+    const row = async () => JSON.stringify([await q('SELECT * FROM clevertap_connections WHERE account_id=$1', [b.accountId]), await outbox(b),
+      await q('SELECT * FROM clevertap_deletions WHERE account_id=$1', [b.accountId])]);
+    const before = await row();
+    const own = await settings(a);
+    expect(own.connection.webhook_url).not.toBe(other.settings.connection.webhook_url);
+    expect(own.connection).toMatchObject({ waiting: 0, deletions: 0 });
+    expect((await settings(b)).connection).toMatchObject({ waiting: 1, deletions: 1 });
+    expect((await choose({ take_opt_outs: true, events: ['order'] })).status).toBe(200);
+    expect((await ROTATE(await request(a, 'admin', 'POST', '/secret'))).status).toBe(200);
+    expect((await SEND_ALL(await request(a, 'admin', 'POST', '/send-all'))).status).toBe(200);
+    expect((await DELETE(await request(a, 'admin', 'DELETE'))).status).toBe(200);
+    expect((await settings(a)).connection).toBeNull();
+    // With no connection of its own, a change finds none: the other workspace's is never taken.
+    expect((await choose()).status).toBe(404);
+    expect((await ROTATE(await request(a, 'admin', 'POST', '/secret'))).status).toBe(404);
+    expect((await SEND_ALL(await request(a, 'admin', 'POST', '/send-all'))).status).toBe(404);
+    expect(await row()).toBe(before);
+  });
+
   it('a refused passcode stores nothing; wrong input is refused before any call', async () => {
     h.safeFetch.mockResolvedValue({ ok: true, status: 401, body: '{}' });
     const refused = await POST(await request(a, 'admin', 'POST', '', AUTH));
