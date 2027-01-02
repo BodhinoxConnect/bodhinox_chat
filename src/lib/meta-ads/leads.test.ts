@@ -484,7 +484,7 @@ describe('review fixes', () => {
       enable();
       h.connection.mockResolvedValue(connection());
       h.listLeadForms.mockResolvedValue(forms(3));
-      for (const [error, thrown] of [[meta(400, 2), false], [meta(403, null), false], [meta(403, 200), false], [meta(400, 10), false], [meta(400, 190), false],
+      for (const [error, thrown] of [[meta(400, 2), false], [meta(403, null), false], [meta(400, 368), false], [meta(403, 200), false], [meta(400, 10), false], [meta(400, 190), false],
         [meta(400, 4), true], [meta(429, null), true], [meta(503, 2), true], [new TypeError('network'), true]] as [Error, boolean][]) {
         h.executeRaw.mockClear();
         h.listFormLeads.mockClear();

@@ -21,10 +21,11 @@ vi.mock('./create', async (original) => ({
 }));
 
 import sharp from 'sharp';
+import type { ExportSink } from '@/lib/account/export';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
-import { buildWorkspaceExport, type ExportSink } from '@/lib/jobs/workspace-export';
+import { buildWorkspaceExport } from '@/lib/jobs/workspace-export';
 import { storageKey } from '@/lib/storage/policy';
 import { MetaAdsError, type MetaAdsActor } from './connection';
 import { getAdManageView } from './manage';

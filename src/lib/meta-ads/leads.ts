@@ -299,13 +299,13 @@ async function markTokenInvalid(accountId: string, connection: ActiveConnectionS
 }
 
 /**
- * Meta refused this one form for good (gone, or not one it lets us read). Not a passing fault (codes 1 and 2, too many calls, an
- * outage), an expired token, or a permission somebody can give back (codes 10 and 200 to 299, for all forms of the Page).
+ * Meta refused this one form for good (gone, or not one it lets us read). Not a passing fault (codes 1, 2, 341 and 368, too many
+ * calls, an outage), an expired token, or a permission somebody can give back (codes 10 and 200 to 299, for all forms of the Page).
  */
 function refusesForm(error: unknown): boolean {
   if (!(error instanceof MetaApiError) || error.httpStatus >= 500 || isMetaThrottle(error) || isMetaTokenInvalid(error)) return false;
   const { code } = error; // none: not an answer of the Graph API itself
-  return code !== null && ![1, 2, 10].includes(code) && !(code >= 200 && code <= 299);
+  return code !== null && ![1, 2, 10, 341, 368].includes(code) && !(code >= 200 && code <= 299);
 }
 
 /** Keeps the code of a refusal at the Page or login it came from. */

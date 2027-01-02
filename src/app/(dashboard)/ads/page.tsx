@@ -37,7 +37,7 @@ import { AdsReferralCount } from '@/components/ads/ads-referral-count';
 import { AdsOverview, AdsPerformance } from '@/components/ads/ads-overview';
 import { AdsTable } from '@/components/ads/ads-table';
 import { AdsToolbar } from '@/components/ads/ads-toolbar';
-import { ExpiredLogins, pageNameOf, usableAccounts } from '@/components/ads/expired-logins';
+import { ExpiredLogins, pageNameOf, troubledLogins, usableAccounts } from '@/components/ads/expired-logins';
 import { AdDrafts } from '@/components/ads/ad-drafts';
 import { AudiencesPanel } from '@/components/ads/audiences-panel';
 import { RulesPanel } from '@/components/ads/rules-panel';
@@ -349,7 +349,7 @@ function AdsPageContent() {
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
       {reporting && (
         <>
-          {tab !== 'setup' && logins && (
+          {tab !== 'setup' && logins && troubledLogins(logins, canBuild).length > 0 && (
             <ExpiredLogins logins={logins} isAdmin={isAdmin} canMake={canBuild} onSetup={() => openTab('setup')} onChanged={() => { void load(); setCreateTry((n) => n + 1); }} />
           )}
           {!logins && connection?.status === 'token_invalid' && tab !== 'setup' && (
