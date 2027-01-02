@@ -209,7 +209,7 @@ async function advanceSteps(
     // because nobody was asked. Before the step's outbound intent.
     if (await stepLacksPick(run, node)) {
       // An opener that an open chat skips (backlog 254) asks nothing: its content goes out as ever.
-      const failure = (node.node_type === "ig_private_reply" ? await skipOpener(db, run, node) : null)
+      const failure: string | null = (node.node_type === "ig_private_reply" ? await skipOpener(db, run, node) : null)
         ?? await takeSendFailurePath(db, run, node, NO_PICK_REASON);
       if (failure) {
         currentKey = failure;
