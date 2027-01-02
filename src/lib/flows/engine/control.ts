@@ -88,7 +88,7 @@ export async function lacksPick(run: Pick<FlowRunRow, "account_id" | "contact_id
   if (!needsPick(text)) return false;
   // Loaded here: it brings the shop code along, which most flows do not need.
   const { campaignPick } = await import("@/lib/commerce/product-picks");
-  const { pick, sent } = await campaignPick(run.account_id, run.contact_id ?? undefined, [intentKey]);
+  const { pick, sent } = await campaignPick(run.account_id, run.contact_id, [intentKey]);
   if (pick) foundPicks.set(run, pick);
   return !pick && !sent.size;
 }

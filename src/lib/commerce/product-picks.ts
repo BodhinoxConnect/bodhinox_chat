@@ -160,7 +160,7 @@ export async function loadPickLinkTx(tx: TenantTransaction, accountId: string, c
  * The pick for one person of a campaign, and which of their send intents (`intentKeys`) may have reached them already: whoever has one
  * is never left out for want of a pick. Null while the switch is off.
  */
-export const campaignPick = (accountId: string, contactId: string | undefined, intentKeys: readonly string[]) =>
+export const campaignPick = (accountId: string, contactId: string | null | undefined, intentKeys: readonly string[]) =>
   withTenant({ accountId, role: 'owner' }, async (tx) => {
     const open = await tx.$queryRaw<{ key: string }[]>`SELECT idempotency_key AS key FROM outbound_intents WHERE account_id=${accountId}::uuid
       AND idempotency_key = ANY(${intentKeys.map((key) => `${accountId}:${key}`)}::text[]) AND status<>'failed'`;
