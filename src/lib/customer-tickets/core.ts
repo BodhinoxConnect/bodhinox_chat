@@ -9,14 +9,15 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { AppointmentFieldError, isUuid } from '@/lib/appointments/config';
 import { AppointmentError } from '@/lib/appointments/types';
-import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
+import { conversationIdVisibleSql, conversationVisibleSql, messageNotHiddenSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { dueAlertAt } from './due-alert';
 import { saveTicketFieldValues, ticketFieldValues } from './fields';
 import { decodeCursor, encodeCursor, type TicketFilters } from './filters';
 import { queueTicketEvent, requestSolvedNotice } from './outbox';
 import {
   MAX_TICKET_DESCRIPTION, MAX_TICKET_SUBJECT, MAX_TICKETS_PAGE, TICKET_PRIORITIES, TICKET_STATUSES,
-  type TicketEventKind, type TicketEventRow, type TicketFieldValueDto, type TicketNoticeRow, type TicketPriority, type TicketRow, type TicketStatus,
+  type TicketEventKind, type TicketEventRow, type TicketFieldValueDto, type TicketFormAnswers, type TicketNoticeRow, type TicketPriority, type TicketRow, type TicketStatus,
 } from './types';
 
 const COLUMNS = `id, number, subject, description, status, priority, due_at, assigned_to, team_id, contact_id, conversation_id,
@@ -76,7 +77,7 @@ function dbError(error: unknown): never {
 
 interface TicketEvent { kind: TicketEventKind; from_value: string | null; to_value: string | null }
 /** Returns the id of each kind's new row (a change adds at most one of each). */
-async function addEvents(tx: TenantTransaction, ticketId: string, actorId: string, events: TicketEvent[]): Promise<Map<TicketEventKind, string>> {
+async function addEvents(tx: TenantTransaction, ticketId: string, actorId: string | null, events: TicketEvent[]): Promise<Map<TicketEventKind, string>> {
   const rows = await tx.$queryRawUnsafe<{ id: string; kind: TicketEventKind }[]>(`INSERT INTO ticket_events(ticket_id,actor_id,kind,from_value,to_value)
     SELECT $1::uuid, $2::uuid, e.kind, e.from_value, e.to_value
     FROM jsonb_to_recordset($3::jsonb) AS e(kind text, from_value text, to_value text)
@@ -135,11 +136,12 @@ export async function listTicketPage(tx: TenantTransaction, accountId: string, f
   };
 }
 
-export interface TicketDetails { ticket: TicketRow; events: TicketEventRow[]; fields: TicketFieldValueDto[]; notice: TicketNoticeRow | null }
+export interface TicketDetails { ticket: TicketRow; events: TicketEventRow[]; fields: TicketFieldValueDto[]; notice: TicketNoticeRow | null; formAnswers: TicketFormAnswers | null }
 
 /**
  * One ticket with its newest MAX_EVENTS changes, oldest first (changes saved together share a time, so kind orders them), its
- * own fields and what became of the latest solved message.
+ * own fields and what became of the latest solved message. A ticket that a flow opened for a sent form also has the form's
+ * answers, read from the chat message and never kept on the ticket.
  */
 export async function getTicket(tx: TenantTransaction, accountId: string, id: string): Promise<TicketDetails> {
   const [ticket] = await listTickets(tx, accountId, { id });
@@ -151,7 +153,11 @@ export async function getTicket(tx: TenantTransaction, accountId: string, id: st
   const fields = await ticketFieldValues(tx, accountId, ticket.id);
   const [notice] = await tx.$queryRaw<TicketNoticeRow[]>`SELECT status, reason, created_at FROM ticket_customer_notices
     WHERE account_id=${accountId}::uuid AND ticket_id=${ticket.id}::uuid ORDER BY created_at DESC, id DESC LIMIT 1`;
-  return { ticket, events, fields, notice: notice ?? null };
+  const [form] = await tx.$queryRawUnsafe<TicketFormAnswers[]>(`SELECT (SELECT NULLIF(m.content_text, '') FROM messages m
+      WHERE m.account_id=tickets.account_id AND m.id=tickets.message_id AND m.conversation_id=tickets.conversation_id
+        AND m.deleted_by_customer_at IS NULL AND m.deleted_in_phone_app_at IS NULL${hideMessagesEnabled() ? ` AND ${messageNotHiddenSql('m')}` : ''}) AS text
+    FROM tickets WHERE account_id=$1::uuid AND id=$2::uuid AND source_key LIKE 'form:%'`, accountId, ticket.id);
+  return { ticket, events, fields, notice: notice ?? null, formAnswers: form ?? null };
 }
 
 /** The chat a new ticket is about. One the member cannot see is refused exactly like one that does not exist. */
@@ -174,7 +180,8 @@ async function nextNumber(tx: TenantTransaction, accountId: string): Promise<num
   return row.number;
 }
 
-export async function createTicket(tx: TenantTransaction, accountId: string, userId: string, raw: unknown): Promise<TicketRow> {
+/** `userId` null and a `sourceKey`: opened by a flow (from-flow.ts), which has checked that there is none for that key yet. */
+export async function createTicket(tx: TenantTransaction, accountId: string, userId: string | null, raw: unknown, sourceKey: string | null = null): Promise<TicketRow> {
   const b = body(raw);
   const due = b.due_at === undefined ? null : dueAt(b);
   const values = [subject(b), b.description === undefined ? null : description(b),
@@ -183,9 +190,9 @@ export async function createTicket(tx: TenantTransaction, accountId: string, use
   const chat = await ticketChat(tx, accountId, b);
   const number = await nextNumber(tx, accountId);
   const [ticket] = await tx.$queryRawUnsafe<TicketRow[]>(`INSERT INTO tickets(number,subject,description,priority,due_at,assigned_to,team_id,
-      created_by,contact_id,conversation_id,message_id,due_alert_at)
-    VALUES($1::int,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11::uuid,$12) RETURNING ${COLUMNS}`,
-    number, ...values, userId, chat.contactId, chat.conversationId, chat.messageId, await dueAlertAt(tx, accountId, due)).catch(dbError);
+      created_by,contact_id,conversation_id,message_id,due_alert_at,source_key)
+    VALUES($1::int,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11::uuid,$12,$13) RETURNING ${COLUMNS}`,
+    number, ...values, userId, chat.contactId, chat.conversationId, chat.messageId, await dueAlertAt(tx, accountId, due), sourceKey).catch(dbError);
   const added = await addEvents(tx, ticket.id, userId, [{ kind: 'created', from_value: null, to_value: null }]);
   await queueTicketEvent(tx, accountId, ticket.id, added.get('created') as string, 'created');
   return ticket;

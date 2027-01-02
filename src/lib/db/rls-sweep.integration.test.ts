@@ -338,7 +338,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       app_columns: ["assigned_to", "due_at", "note", "remind_at", "reminded_at", "status", "title", "updated_at"], worker_columns: ["closing_date", "note", "reminded_at", "status", "updated_at"] }]);
   });
 
-  it("[TEN-01] covers customer tickets (v2.2-d): forced RLS, tenant policies, a fixed number and links, an append-only history, the worker only reads, erases and (v2.2-e) stamps the due marks", async () => {
+  it("[TEN-01] covers customer tickets (v2.2-d): forced RLS, tenant policies, a fixed number and links, an append-only history, the worker only reads, erases, (v2.2-e) stamps the due marks and (backlog 179) adds the tickets of flows", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname::text AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
         (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
@@ -352,13 +352,23 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = ANY(ARRAY['tickets','ticket_events','ticket_counters']::regclass[]) ORDER BY 1`);
     const all = { rls: true, forced: true, scoped: true, worker_updates: null };
     expect(rows).toEqual([
-      { name: "ticket_counters", ...all, policies: ["tenant_read", "tenant_write"], app: ["INSERT", "SELECT"], app_updates: ["next_number"], worker: null },
-      { name: "ticket_events", ...all, policies: ["tenant_insert", "tenant_read"], app: ["INSERT", "SELECT"], app_updates: null, worker: ["SELECT"] },
+      { name: "ticket_counters", ...all, policies: ["tenant_read", "tenant_write", "worker_number"], app: ["INSERT", "SELECT"], app_updates: ["next_number"], worker: ["INSERT", "SELECT"], worker_updates: ["next_number"] },
+      { name: "ticket_events", ...all, policies: ["tenant_insert", "tenant_read", "worker_insert"], app: ["INSERT", "SELECT"], app_updates: null, worker: ["SELECT"] },
       // tickets_migration_owner: the owner of customer_tickets_due_accounts() only, so it is the one policy that is not tenant scoped.
-      { name: "tickets", ...all, scoped: false, policies: ["tenant_read", "tenant_write", "tickets_migration_owner", "worker_due_marks", "worker_erase"], app: ["INSERT", "SELECT"],
+      { name: "tickets", ...all, scoped: false, policies: ["tenant_read", "tenant_write", "tickets_migration_owner", "worker_due_marks", "worker_erase", "worker_insert"], app: ["INSERT", "SELECT"],
         app_updates: ["assigned_to", "closed_at", "description", "due_alert_at", "due_alert_sent_at", "due_at", "overdue_marked_at", "priority", "solved_at", "status", "subject", "team_id", "updated_at"],
         worker: ["DELETE", "SELECT"], worker_updates: ["due_alert_sent_at", "overdue_marked_at"] },
     ]);
+    // Backlog 179: the worker inserts by column, so never a status, a time or another workspace's id; its policy asks for a source_key.
+    const { rows: inserts } = await pool.query(`SELECT c.relname::text AS name, array_agg(a.attname::text ORDER BY a.attname::text) AS columns
+      FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+      WHERE c.oid = ANY(ARRAY['tickets','ticket_events']::regclass[]) AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'INSERT') GROUP BY 1 ORDER BY 1`);
+    expect(inserts).toEqual([
+      { name: "ticket_events", columns: ["actor_id", "from_value", "kind", "ticket_id", "to_value"] },
+      { name: "tickets", columns: ["assigned_to", "contact_id", "conversation_id", "created_by", "description", "due_alert_at", "due_at", "message_id", "number", "priority", "source_key", "subject", "team_id"] },
+    ]);
+    const { rows: [added] } = await pool.query("SELECT pg_get_expr(polwithcheck, polrelid) AS rule FROM pg_policy WHERE polrelid = 'tickets'::regclass AND polname = 'worker_insert'");
+    expect(added.rule).toBe("((account_id = app_account_id()) AND (source_key IS NOT NULL))");
   });
 
   it("[TEN-01] covers customer tickets part 2 (v2.2-e): forced RLS, private views, a fixed field type, notices only the worker settles", async () => {

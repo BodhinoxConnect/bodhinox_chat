@@ -20,12 +20,17 @@ export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 
 /**
  * Bodhinox's own skips (v3.1-a), never sent to Meta: negative, because Meta's codes are positive. A value was missing with
  * no fallback text; the person's own picture or file link cannot be used. Backlog 347: a person who paid, or ordered with cash on delivery, before their turn in
- * a campaign to people who had not paid (lib/broadcasts/payment-groups).
+ * a campaign to people who had not paid (lib/broadcasts/payment-groups). Backlog 180: one who completed the WhatsApp form before
+ * their turn in a campaign to people who had not (lib/broadcasts/send-recheck).
  */
 export const MISSING_VALUE_SKIP_CODE = -4701;
 export const MEDIA_LINK_SKIP_CODE = -4702;
 export const ALREADY_PAID_SKIP_CODE = -4703;
 export const ALREADY_PAID_SKIP_MESSAGE = 'Already paid or ordered';
+export const FORM_COMPLETED_SKIP_CODE = -4705;
+export const FORM_COMPLETED_SKIP_MESSAGE = 'Already completed the form';
+/** Left out because they did what the campaign asks for: stored as failed, but no failure to tag or to follow up. */
+export const DONE_SINCE_SKIP_CODES: readonly number[] = [ALREADY_PAID_SKIP_CODE, FORM_COMPLETED_SKIP_CODE];
 /**
  * Backlog 95 (lib/broadcasts/price-refusals): Meta's answers about a maximum price, stored on a campaign's person as the
  * negative of Meta's code and only while CAMPAIGN_PRICE_REFUSALS_ENABLED is on. So a row written with it off, which has
@@ -47,7 +52,7 @@ export const HELD_BUSINESS_DROPPED_CODE = -135000;
 /** The SMS provider, the operator or our own check before the call refused this person's SMS (v2.3-b): final for the campaign. */
 export const SMS_PROVIDER_REFUSED_CODE = -4704;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
-export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE,
+export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ...DONE_SINCE_SKIP_CODES,
   PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE, HELD_BUSINESS_DROPPED_CODE, SMS_PROVIDER_REFUSED_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;

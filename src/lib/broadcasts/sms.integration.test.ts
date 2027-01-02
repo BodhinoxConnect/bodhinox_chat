@@ -398,6 +398,35 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(sent.length).toBe(2);
   });
 
+  it('leaves out who completed the form since, in a campaign to people who had not, also on Retry failed (backlog 180)', async () => {
+    vi.stubEnv('FORM_REPORTS_ENABLED', 'true');
+    const [done, late, open] = await people(3);
+    const [form] = await q<{ id: string }>(`INSERT INTO whatsapp_forms(account_id,user_id,name,category,definition,status) VALUES($1,$2,$3,'OTHER','{"version":1,"screens":[]}','published') RETURNING id`, [a.accountId, a.users.owner.userId, randomUUID()]);
+    for (const who of [done, late, open]) await q(`INSERT INTO whatsapp_form_sessions(account_id,flow_token,form_id,contact_id,created_at,sent_at,expires_at,whatsapp_message_id)
+      VALUES($1,$2,$3,$4,now()-interval '3 days',now()-interval '3 days',now()+interval '1 day',$5)`, [a.accountId, randomUUID().replaceAll('-', '').repeat(2), form.id, who.id, `wamid.${who.id}`]);
+    const [segment] = await q<{ id: string }>('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4) RETURNING id',
+      [a.accountId, a.users.owner.userId, randomUUID(), JSON.stringify({ conditions: [{ field: 'form_status', formId: form.id, op: 'not_completed', waitHours: 24 }] })]);
+    const id = await campaign(ids.promo, { audience: { type: 'segment', segmentId: segment.id } });
+    const complete = (who: string) => q('UPDATE whatsapp_form_sessions SET completed_at=now() WHERE contact_id=$1', [who]);
+    const of = async (who: string) => (await persons(id)).find((p) => p.contact_id === who);
+    const skipped = { status: 'failed', error_message: 'Already completed the form', error_code: -4705 };
+    await complete(done.id);
+    await run(id);
+    expect([...sent].sort()).toEqual([late.phone, open.phone].sort());
+    expect(await of(done.id)).toMatchObject(skipped);
+    // Refused for the campaign's own fault, so "Retry failed" takes them up again; the skipped person not.
+    await q("UPDATE broadcast_recipients SET status='failed', error_code=NULL WHERE broadcast_id=$1 AND contact_id=$2", [id, late.id]);
+    await q("UPDATE outbound_intents SET status='failed' WHERE account_id=$1", [a.accountId]);
+    await q("UPDATE sms_messages SET status='failed' WHERE contact_id=$1", [late.id]);
+    await complete(late.id);
+    await reopenFailedSmsPeople(a.accountId, id, randomUUID(), () => {});
+    expect(await of(done.id)).toMatchObject(skipped);
+    expect(await of(late.id)).toMatchObject({ status: 'pending' });
+    await at(NOON, () => deliverSmsBroadcast(a.accountId, id, { assertLease: () => {}, pace: async () => {} }));
+    expect(await of(late.id)).toMatchObject(skipped);
+    expect(sent).toHaveLength(2);
+  });
+
   it('one weekly limit for WhatsApp and SMS marketing; a refused SMS gives its place back', async () => {
     vi.stubEnv('SEND_GUARD_ENABLED', 'true');
     await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,false,1260,540,1)', [a.accountId]);

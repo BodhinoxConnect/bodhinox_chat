@@ -125,5 +125,8 @@ describe('POST /api/needs-review/[id]/resolve', () => {
     expect((await missing.json()).code).toBe('not_found');
     h.resolve.mockRejectedValueOnce(new NeedsReviewError('not_open', 409));
     expect((await post({ action: 'send_again' })).status).toBe(409);
+    // The list tells this one apart: the row stays, to be tried again later.
+    h.resolve.mockRejectedValueOnce(new NeedsReviewError('too_soon', 409));
+    expect(await (await post({ action: 'send_again' })).json()).toMatchObject({ code: 'too_soon' });
   });
 });

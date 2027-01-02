@@ -4,9 +4,9 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { SmsCategory } from '@/lib/sms/types';
 import type { OrderFollowupKind } from '@/lib/commerce/order-followup';
-import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
+import { recheckRefusal, storedRecheck } from '@/lib/broadcasts/send-recheck';
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
-import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { ALREADY_PAID_SKIP_CODE, MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { mayFallBack } from './codes';
 import { sendFallbackEnabled, smsStepOf } from './flag';
 import { readFallbackRule, type FallbackKind, type FallbackRule } from './rule';
@@ -34,10 +34,11 @@ async function sourceStop(tx: TenantTransaction, accountId: string, row: Row, ma
     return !run ? 'source_gone' : run.status === 'cancelled' || run.status === 'paused_by_agent' ? 'source_stopped' : null;
   }
   if (row.source_kind === 'campaign') {
-    // Backlog 347: a campaign to people who had not paid leaves out who has since, and so does its backup.
+    // Backlogs 347 and 180: a campaign to people who had not paid, or not completed a form, leaves out who has since, and so does its backup.
     const [campaign] = await tx.$queryRaw<{ filter: unknown }[]>`SELECT audience_filter AS filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid`;
-    const sources = storedUnpaidSources(campaign?.filter);
-    return sources && (await alreadyPaid(tx, accountId, { recipientId: part[2], sources, intentKeys: [] })) ? 'ordered' : null;
+    const recheck = storedRecheck(campaign?.filter);
+    const refusal = recheck && await recheckRefusal(tx, accountId, { recipientId: part[2], recheck, intentKeys: [] });
+    return !refusal ? null : refusal.code === ALREADY_PAID_SKIP_CODE ? 'ordered' : 'source_stopped';
   }
   // A marketing message is not written to a chat that an agent took over, or that is in Spam (botRepliesPaused); notices of an order still go.
   if (marketing) {

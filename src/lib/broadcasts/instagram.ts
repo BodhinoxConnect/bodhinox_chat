@@ -43,8 +43,8 @@ import { instagramConfig } from '@/lib/instagram/config';
 import { heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { validInstagramText } from '@/lib/instagram/graph';
-import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
-import { ALREADY_PAID_SKIP_CODE, ALREADY_PAID_SKIP_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
+import { recheckRefusal, storedRecheck } from '@/lib/broadcasts/send-recheck';
+import { DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 import { broadcastMessagePayload } from './message-origin';
 import { limitedInstagramAccounts } from './number-access';
@@ -239,13 +239,13 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   const statuses = scope === 'pending' ? ['pending'] : scope === 'failed' ? ['failed'] : ['pending', 'failed'];
   const onAllowed = options.allowedAccounts ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM conversations a WHERE a.account_id=r.account_id AND a.id=r.conversation_id
     AND (a.instagram_account_id = ANY(${[...options.allowedAccounts]}::uuid[])) IS NOT TRUE)` : Prisma.empty;
-  const { text, name, unpaid, rows, inScope } = await tenant(accountId, async (tx) => {
+  const { text, name, recheck, rows, inScope } = await tenant(accountId, async (tx) => {
     const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null; audience_filter: unknown }[]>`
       SELECT message_text, channel, name, audience_filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
-    if (!b || b.channel !== 'instagram') return { text: null, name: null, unpaid: null, rows: [] as PendingRow[], inScope: 0 };
+    if (!b || b.channel !== 'instagram') return { text: null, name: null, recheck: null, rows: [] as PendingRow[], inScope: 0 };
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients r
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
-        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int ${onAllowed}`;
+        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed}`;
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
         (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
           -- The chat may have been linked to another contact since: that contact's STOP counts too.
@@ -254,9 +254,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
               AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL))) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
-        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int ${onAllowed}
+        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed}
       ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
-    return { text: b.message_text, name: b.name, unpaid: storedUnpaidSources(b.audience_filter), rows, inScope: n };
+    return { text: b.message_text, name: b.name, recheck: storedRecheck(b.audience_filter), rows, inScope: n };
   });
   const result: InstagramPassResult = { sent: 0, failed: 0, remaining: Math.max(0, inScope - rows.length), stopped: false };
   if (!text) return result;
@@ -282,10 +282,11 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       result.failed++;
     };
     if (row.opted_out) { await fail(IG_FAILURE.optedOut); continue; }
-    // Backlog 347: made for people who had not paid, and this one has since. As in deliverBroadcast.
-    if (unpaid && await tenant(accountId, (tx) => alreadyPaid(tx, accountId, { recipientId: row.id, sources: unpaid,
-      intentKeys: [broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation)] }))) {
-      await fail(ALREADY_PAID_SKIP_MESSAGE, false, ALREADY_PAID_SKIP_CODE);
+    // Backlogs 347 and 180: made for people who had not paid, or not completed a form, and this one has since. As in deliverBroadcast.
+    const refusal = recheck && await tenant(accountId, (tx) => recheckRefusal(tx, accountId, { recipientId: row.id, recheck,
+      intentKeys: [broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation)] }));
+    if (refusal) {
+      await fail(refusal.message, false, refusal.code);
       continue;
     }
     if (!row.conversation_id) { await fail(IG_FAILURE.noConversation); continue; }

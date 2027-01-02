@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildAppendRequest, buildReadRequest, buildUpdateRequest, columnIndex, columnLetter, findRow, idTokenEmail, isSheetName, isSpreadsheetId,
+  buildAppendRequest, buildColumnReadRequest, buildReadRequest, buildUpdateRequest, columnIndex, columnLetter, findRow, idTokenEmail, isSheetName, isSpreadsheetId,
   needsHeader, quoteSheet, resolveColumn, rowFor, sheetsCall, SheetsHttpError, tokenRequest,
 } from './api';
 import { readSheetsState, signSheetsState } from './connection';
@@ -18,6 +18,11 @@ describe('request builders', () => {
     expect(buildReadRequest(SHEET_ID, 'Leads', 2000).method).toBe('GET');
     const update = buildUpdateRequest(SHEET_ID, 'Leads', 7, [{ index: 0, value: 'x' }, { index: 27, value: 'y' }]);
     expect(update.body).toMatchObject({ valueInputOption: 'RAW', data: [{ range: "'Leads'!A7" }, { range: "'Leads'!AB7" }] });
+  });
+  it('reads a whole column, without a row limit', () => {
+    const read = buildColumnReadRequest(SHEET_ID, 'Leads', 27);
+    expect(read.method).toBe('GET');
+    expect(decodeURIComponent(read.url)).toContain("'Leads'!AB:AB?majorDimension=COLUMNS");
   });
   it('columns resolve by letter or by header, case-insensitively', () => {
     expect(columnIndex('A')).toBe(0);
@@ -55,6 +60,10 @@ describe('HTTP calls', () => {
     expect(fetcher).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/sheets\.googleapis\.com\//), expect.objectContaining({ redirect: 'error' }));
   });
   it('maps an HTTP error to SheetsHttpError with the status', async () => {
+    // A 200 that breaks off is no answer: never an empty sheet, and for a write never a refusal (4xx).
+    for (const text of ['{"values": [["Le', '', 'null'])
+      await expect(sheetsCall('t', buildReadRequest(SHEET_ID, 'Leads', 1), vi.fn(async () => new Response(text, { status: 200 }))), text).rejects.toMatchObject({ status: 502 });
+    await expect(sheetsCall('t', buildReadRequest(SHEET_ID, 'Leads', 1), vi.fn(async () => json(200, {})))).resolves.toEqual({});
     await expect(sheetsCall('t', buildReadRequest(SHEET_ID, 'Leads', 1), vi.fn(async () => json(403, { error: { status: 'PERMISSION_DENIED' } }))))
       .rejects.toMatchObject({ status: 403, reason: 'PERMISSION_DENIED' });
     await expect(tokenRequest({ grant_type: 'refresh_token' }, vi.fn(async () => json(400, { error: 'invalid_grant' }))))

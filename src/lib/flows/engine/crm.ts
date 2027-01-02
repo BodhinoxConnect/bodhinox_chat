@@ -9,6 +9,7 @@ import { assignConversations, resolveAssignee } from "@/lib/actions/assign";
 import { canOwnConversations } from "@/lib/automations/round-robin";
 import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { sendForm } from "@/lib/whatsapp/forms/send";
+import { handedOverForm } from "@/lib/customer-tickets/from-flow";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { systemSubject } from "../conditions/system";
@@ -153,6 +154,8 @@ export async function executeConnectFlow(db: AdminClient, run: FlowRunRow, node:
     await endRun(db, run.id, "failed", reason ?? "connect_flow_unavailable");
     return;
   }
+  // Backlog 179: read before the run ends, so a failed read leaves nothing half done.
+  const form = await handedOverForm({ ...run, contact_id: run.contact_id });
   await logEvent(db, run.id, "flow_connected", node.node_key, { flow_id: target.id });
   // Paused by an agent (or timed out) meanwhile: the contact gets no new flow.
   if (!(await endRun(db, run.id, "completed", "connect_flow"))) return;
@@ -162,7 +165,7 @@ export async function executeConnectFlow(db: AdminClient, run: FlowRunRow, node:
     contactId: run.contact_id,
     conversationId: run.conversation_id,
     message: { kind: "text", text: "", meta_message_id: `connect:${run.id}` },
-  }, graph!.nodes, { ...run.vars, [CONNECT_HOPS_VAR]: hops });
+  }, graph!.nodes, { ...run.vars, ...form, [CONNECT_HOPS_VAR]: hops });
 }
 
 export async function executeHandoff(

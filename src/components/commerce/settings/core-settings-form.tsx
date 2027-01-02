@@ -44,6 +44,7 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
   part: CorePart; initial: StoreSettings; canEdit: boolean; onSaved: (s: StoreSettings) => void;
 }) {
   const t = useTranslations("Commerce.settings");
+  const tAlerts = useTranslations("FormAlerts");
   const errorText = useErrorText();
   const [start] = useState(() => JSON.stringify(draftFrom(initial)));
   const [draft, setDraft] = useState(() => draftFrom(initial));
@@ -101,6 +102,7 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
       ...(reviewPart && { review_requests_enabled: s.review_requests_enabled }),
       ...(reviewPart && reviewTools && { review_store_orders: s.review_store_orders }),
       ...(reviewDaysShown && { review_request_delay_days: reviewDelay }),
+      ...(reviewPart && s.low_review_alert_max !== undefined && { low_review_alert_max: s.low_review_alert_max }),
       ...(cartPart && { whatsapp_cart_checkout: s.whatsapp_cart_checkout }),
     };
     try {
@@ -227,6 +229,13 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
                     <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300" role="status">{t("reviewRequests.externalOrdersOff")}</p>
                   )}
                 </>
+              )}
+              {s.low_review_alert_max !== undefined && (
+                <Field id="ss-low-review" label={tAlerts("review.label")} help={tAlerts("review.help")}>
+                  <OptionSelect id="ss-low-review" className="w-full" disabled={!canEdit} value={String(s.low_review_alert_max ?? "")}
+                    onValueChange={(v) => set("low_review_alert_max")(v ? Number(v) : null)}
+                    options={[{ value: "", label: tAlerts("off") }, ...[1, 2, 3, 4].map((count) => ({ value: String(count), label: tAlerts("review.stars", { count }) }))]} />
+                </Field>
               )}
             </div>
           </>

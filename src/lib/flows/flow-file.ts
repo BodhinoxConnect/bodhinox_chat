@@ -410,6 +410,7 @@ const SOURCES: Record<RefKind, { area: RouteArea; from: Prisma.Sql; id: Prisma.S
   product: { area: 'shop', from: Prisma.sql`products`, id: Prisma.sql`retailer_id`, name: Prisma.sql`name`, open: Prisma.sql`NOT is_hidden` },
   conversion: { area: 'own', from: Prisma.sql`conversion_event_types`, id: Prisma.sql`id::text`, name: Prisma.sql`name`, open: live },
   flow: { area: 'automation', from: Prisma.sql`flows`, id: Prisma.sql`id::text`, name: Prisma.sql`name`, open: Prisma.sql`status<>'archived'` },
+  team: { area: 'own', from: Prisma.sql`teams`, id: Prisma.sql`id::text`, name: Prisma.sql`name` },
 };
 
 /** Kinds a step holds by name already. */

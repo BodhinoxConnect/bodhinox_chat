@@ -306,7 +306,7 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
     } catch (e) {
       const code = (e as { code?: string }).code;
       setError(code === 'name_taken' ? t('errors.name_taken') : code === 'limit_reached' ? t('errors.limit_reached')
-        : code === 'missing_scope' ? t('errors.missing_scope') : t('actionFailed'));
+        : code === 'missing_scope' ? t('errors.missing_scope') : code === 'all_chats_only' ? t('errors.all_chats_only') : t('actionFailed'));
     } finally {
       setBusy(false);
     }

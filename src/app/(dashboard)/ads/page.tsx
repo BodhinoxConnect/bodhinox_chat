@@ -60,7 +60,7 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true; leadDeals?: true };
+  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true; leadDeals?: true; leadSheet?: true };
 
 // Phones and tablets: four tabs in the row, the rest under More (at most four tabs a page).
 const MAIN_TABS: readonly AdsTab[] = ['ads', 'campaigns', 'results', 'leads'];
@@ -192,6 +192,7 @@ function AdsPageContent() {
   const connection = status?.enabled ? status.connection : null;
   const leadFollowup = !!status?.enabled && !!status.leadFollowup;
   const leadDeals = !!status?.enabled && !!status.leadDeals;
+  const leadSheet = !!status?.enabled && !!status.leadSheet;
   const active = connection?.status === 'active';
   const reporting = status?.enabled && (active || connection?.status === 'token_invalid');
 
@@ -421,6 +422,7 @@ function AdsPageContent() {
               <LeadFormsPanel
                 canCreate={canBuild}
                 followupEnabled={leadFollowup}
+                sheetEnabled={leadSheet}
                 canManage={isAdmin}
                 pageName={create?.pageName}
                 adding={adding}

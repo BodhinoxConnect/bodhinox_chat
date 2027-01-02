@@ -132,6 +132,29 @@ describe('sendForm', () => {
     expect(h.sendFlow).toHaveBeenCalledTimes(1);
   });
 
+  it('links the session to its message after an accepted send while form reports are on (backlog 180), and a failed link changes nothing', async () => {
+    const links = () => h.sql.filter((q) => q.sql.includes('SET whatsapp_message_id'));
+    await sendForm(args);
+    expect(links()).toEqual([]);
+    vi.stubEnv('FORM_REPORTS_ENABLED', 'true');
+    try {
+      await sendForm(args);
+      const token = h.sql.filter((q) => q.sql.includes('INSERT INTO whatsapp_form_sessions'))[1].values[1];
+      expect(links()).toHaveLength(1);
+      expect(links()[0].values).toEqual(['wamid.form', ACCOUNT, [token], 'wamid.form']);
+      h.sendFlow.mockRejectedValueOnce(new Error('refused'));
+      await expect(sendForm(args)).rejects.toThrow('refused');
+      expect(links()).toHaveLength(1);
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      h.rows = new Proxy(h.rows, { ownKeys: (rows) => { if (h.sql.at(-1)?.sql.includes('SET whatsapp_message_id')) throw new Error('db down'); return Reflect.ownKeys(rows); } });
+      expect(await sendForm(args)).toEqual({ whatsappMessageId: 'wamid.form', messageId: 'msg-1' });
+      expect(quiet).toHaveBeenCalledTimes(1);
+      quiet.mockRestore();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('creates the session inside the intent, sends, then records the message idempotently', async () => {
     const result = await sendForm(args);
     expect(result).toEqual({ whatsappMessageId: 'wamid.form', messageId: 'msg-1' });

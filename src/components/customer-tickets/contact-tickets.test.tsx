@@ -27,7 +27,7 @@ vi.mock('./use-tickets', async (original) => ({
 }));
 
 import { ContactTickets } from './contact-tickets';
-import { changedFieldValues, offersSolvedMessage, TicketDialog, ticketDueAt, TicketHistoryLine, TicketNoticeLine } from './ticket-dialog';
+import { changedFieldValues, offersSolvedMessage, TicketDialog, ticketDueAt, TicketFormAnswersBox, TicketHistoryLine, TicketNoticeLine } from './ticket-dialog';
 import { ticketCount, ticketFailureKey, ticketsUrl } from './use-tickets';
 
 const ticket = (over: Partial<TicketDto> = {}): TicketDto => ({
@@ -79,6 +79,13 @@ describe('ContactTickets', () => {
 });
 
 describe('TicketDialog', () => {
+  it('shows the answers of the form a flow opened the ticket for (escaped), or that they are gone', () => {
+    const html = render(<TicketFormAnswersBox answers={{ text: 'Form submitted: Repair\nWhat broke: <b>lamp</b>' }} />);
+    expect(html).toContain('Form answers');
+    expect(html).toContain('What broke: &lt;b&gt;lamp&lt;/b&gt;');
+    expect(render(<TicketFormAnswersBox answers={{ text: null }} />)).toContain('deleted or hidden');
+    expect(dialog({ ticket: ticket() })).not.toContain('Form answers');
+  });
   it('a closed ticket, or any ticket for a viewer, opens read only', () => {
     for (const html of [dialog({ ticket: ticket({ status: 'closed' }) }), dialog({ ticket: ticket(), canWrite: false })]) {
       expect(html).toContain('Ticket #12');

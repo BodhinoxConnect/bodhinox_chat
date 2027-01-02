@@ -32,6 +32,7 @@ import { getT } from '@/lib/i18n/translate';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import type { InteractiveListPayload } from '@/lib/whatsapp/interactive';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
+import { notifyLowReviewTx } from '@/lib/whatsapp/forms/alerts';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
@@ -263,7 +264,7 @@ type Runner = (send: () => Promise<unknown>) => Promise<unknown>;
 const direct: Runner = (send) => send();
 
 /** Store the stars for an order's product when the sender is the order's own contact and it is delivered (a store order: shipped). */
-async function recordRating(accountId: string, contactId: string, messageId: string, orderId: string, productId: string, rating: number,
+async function recordRating({ accountId, contactId, conversationId, messageId }: ReviewReplyInput, orderId: string, productId: string, rating: number,
   replay: boolean): Promise<string | null> {
   return worker(accountId, async (tx) => {
     const [owner] = await tx.$queryRaw<{ name: string | null }[]>`
@@ -276,19 +277,21 @@ async function recordRating(accountId: string, contactId: string, messageId: str
     const initial = reviewerInitial(owner.name);
     // A tap may change a rating until an admin moderates it. A typed digit only ever creates the first rating (replay: same message).
     const [row] = replay
-      ? await tx.$queryRaw<{ id: string }[]>`
+      ? await tx.$queryRaw<{ id: string; mine: boolean }[]>`
           INSERT INTO shop_reviews(account_id,product_id,order_id,contact_id,rating,reviewer_initial,rating_message_id)
           VALUES(${accountId}::uuid,${productId}::uuid,${orderId}::uuid,${contactId}::uuid,${rating},${initial},${messageId}::uuid)
           ON CONFLICT (account_id,order_id,product_id) DO UPDATE SET rating=shop_reviews.rating
             WHERE shop_reviews.rating_message_id=${messageId}::uuid
-          RETURNING id::text AS id`
-      : await tx.$queryRaw<{ id: string }[]>`
+          RETURNING id::text AS id, (rating_message_id=${messageId}::uuid) AS mine`
+      : await tx.$queryRaw<{ id: string; mine: boolean }[]>`
           INSERT INTO shop_reviews(account_id,product_id,order_id,contact_id,rating,reviewer_initial,rating_message_id)
           VALUES(${accountId}::uuid,${productId}::uuid,${orderId}::uuid,${contactId}::uuid,${rating},${initial},${messageId}::uuid)
           ON CONFLICT (account_id,order_id,product_id) DO UPDATE SET
             rating=CASE WHEN shop_reviews.status='pending' THEN EXCLUDED.rating ELSE shop_reviews.rating END,
             rating_message_id=CASE WHEN shop_reviews.status='pending' THEN EXCLUDED.rating_message_id ELSE shop_reviews.rating_message_id END
-          RETURNING id::text AS id`;
+          RETURNING id::text AS id, (rating_message_id=${messageId}::uuid) AS mine`;
+    // Not for a tap that changed nothing because the review was moderated already.
+    if (row?.mine) await notifyLowReviewTx(tx, { accountId, conversationId, contactId, reviewId: row.id, rating });
     return row?.id ?? null;
   });
 }
@@ -320,7 +323,7 @@ async function acknowledge(input: ReviewReplyInput, reviewId: string, runSend: R
 export async function handleReviewRating(input: ReviewReplyInput & { replyId: string | null | undefined }, runSend: Runner = direct): Promise<ReviewReplyResult> {
   const parsed = parseReviewReplyId(input.replyId);
   if (!parsed) return { handled: false, outcome: 'ignored' };
-  const reviewId = await recordRating(input.accountId, input.contactId, input.messageId, parsed.orderId, parsed.productId, parsed.rating, false);
+  const reviewId = await recordRating(input, parsed.orderId, parsed.productId, parsed.rating, false);
   if (!reviewId) return { handled: false, outcome: 'ignored' };
   await acknowledge(input, reviewId, runSend);
   return { handled: true, outcome: 'rated' };
@@ -368,7 +371,7 @@ export async function handleReviewText(input: ReviewReplyInput & { text: string 
       const productId = sent?.product_id ?? (await reviewProductTx(tx, accountId, asked.order_id))?.id;
       return productId ? { orderId: asked.order_id, productId } : null;
     });
-    const reviewId = target ? await recordRating(accountId, contactId, messageId, target.orderId, target.productId, digit, true) : null;
+    const reviewId = target ? await recordRating(input, target.orderId, target.productId, digit, true) : null;
     if (reviewId) {
       await acknowledge(input, reviewId, runSend);
       return { handled: true, outcome: 'rated' };

@@ -12,7 +12,8 @@ import { countsAsMarketing } from "@/lib/fallback/rule";
 import { sendGuardEnabled } from "@/lib/send-guard/flag";
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
 import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
-import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
+import { linkFormSends, templateFlowTokens } from "@/lib/whatsapp/forms/send";
+import { formReportsEnabled } from "@/lib/whatsapp/forms/reports-flag";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { trackedUrl } from "../link-tracking";
@@ -459,7 +460,9 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
   const ws = await textValues(run, JSON.stringify([raw, cfg.card_params ?? [], cfg.coupon_code ?? ""]));
   const params = raw.map((p) => interpolateVars(p, run.vars, ws).trim() || "-");
   const buttonParams = Object.fromEntries((cfg.buttons ?? []).map((b) => [b.index, b.reply_id]));
-  const sent = await sendTemplateOnce(flowTemplateIntentKey(run, node), {
+  const intentKey = flowTemplateIntentKey(run, node);
+  const flowTokens = await templateFormTokens(db, run, cfg, formReportsEnabled() ? `${intentKey}:form-sessions` : undefined);
+  const sent = await sendTemplateOnce(intentKey, {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -471,13 +474,14 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
       body: params,
       buttonParams,
       ...flowTemplateSendExtras(cfg, (s) => interpolateVars(s, run.vars, ws)),
-      flowTokens: await templateFormTokens(db, run, cfg),
+      flowTokens,
     },
   }).catch(async (error: unknown) => {
     if (await backUpTemplate(db, run, node, { error })) return null;
     throw error;
   });
   if (sent) {
+    await linkFormSends(run.account_id, flowTokens, sent.whatsapp_message_id);
     await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_template", whatsapp_message_id: sent.whatsapp_message_id });
     await backUpTemplate(db, run, node, { messageId: sent.whatsapp_message_id });
   } else await logEvent(db, run.id, "error", node.node_key, { reason: BACKUP_SMS_REASON, node_type: "send_template" });
@@ -499,11 +503,15 @@ export function templateSuppression(db: AdminClient, run: FlowRunRow): Promise<s
   return templateConsentRefusal(db, run.account_id, run.contact_id);
 }
 
-/** Form sessions for the template's FLOW buttons, if it has any (see templateFlowTokens). */
-export async function templateFormTokens(db: AdminClient, run: FlowRunRow, cfg: SendTemplateNodeConfig): Promise<Record<number, string> | undefined> {
+/**
+ * Form sessions for the template's FLOW buttons, if it has any (see templateFlowTokens). With `intentKey` a repeated step gets the
+ * sessions of its first try, so the message that went out is linked to the session it carried (backlog 180).
+ */
+export async function templateFormTokens(db: AdminClient, run: FlowRunRow, cfg: SendTemplateNodeConfig, intentKey?: string): Promise<Record<number, string> | undefined> {
   let query = db.from("message_templates").select("buttons").eq("account_id", run.account_id).eq("name", cfg.template_name);
   if (cfg.language) query = query.eq("language", cfg.language);
   const { data } = await query.limit(1);
   const buttons = (data as Array<{ buttons: Array<{ type: string; flow_id?: string }> | null }> | null)?.[0]?.buttons;
-  return templateFlowTokens({ accountId: run.account_id, buttons, contactId: run.contact_id, conversationId: run.conversation_id, flowRunId: run.id });
+  return templateFlowTokens({ accountId: run.account_id, buttons, contactId: run.contact_id, conversationId: run.conversation_id, flowRunId: run.id,
+    ...(intentKey ? { intentKey } : {}) });
 }

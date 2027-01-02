@@ -619,6 +619,16 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect(sent).toHaveLength(1);
     });
 
+    it('a campaign to people who had not completed a form: who has completed it since gets no SMS, the others do', async () => {
+      const form = await insert('whatsapp_forms', { account_id: a.accountId, user_id: a.users.owner.userId, name: 'Survey', category: 'OTHER', definition: '{}', status: 'published' });
+      const campaign = { audience_filter: JSON.stringify({ skipIfFormCompleted: { ids: [form], ever: true } }) };
+      const done = await failed({ campaign }), open = await failed({ campaign });
+      await insert('whatsapp_form_sessions', { account_id: a.accountId, flow_token: 'f'.repeat(64), form_id: form, contact_id: done.id, expires_at: new Date(Date.now() + 86_400_000), completed_at: new Date() });
+      await never(done.id, 'source_stopped');
+      await run(open.id);
+      expect(sent).toHaveLength(1);
+    });
+
     it('a campaign to people who had not paid: who has ordered since gets no SMS, the others do', async () => {
       const unpaid = { audience_filter: JSON.stringify({ skipIfPaidSince: [] }) };
       const paid = await failed({ campaign: unpaid }), open = await failed({ campaign: unpaid }), other = await failed();

@@ -51,6 +51,7 @@ import {
   sendWindowSchema, variableMapping, type CampaignInput,
 } from './create-campaign';
 import { claimBroadcastStart } from './schedule';
+import { recheckRefusal, storedRecheck } from './send-recheck';
 import { requeueForSendWindow } from './send-window';
 import { SMS_CAMPAIGN_FAULTS, SMS_PAUSE_REASONS, settleSmsRecipient, type SmsPauseReason } from './sms-recipient';
 
@@ -220,7 +221,7 @@ export async function createSmsBroadcast(scope: TenantContext, raw: unknown, now
     await assertOwnedIds(tx, accountId, 'tags', [...(audience.tagIds ?? []), ...(audience.excludeTagIds ?? [])]);
     await assertOwnedIds(tx, accountId, 'custom_fields', [...Object.values(input.variables).flatMap((m) => (m.type === 'custom_field' ? [m.value] : [])),
       ...(audience.customField ? [audience.customField.fieldId] : [])]);
-    const { from, where, order } = await audienceSource(tx, scope, { audience }, 'sms');
+    const { from, where, order, frozen: { skipIfFormCompleted } } = await audienceSource(tx, scope, { audience }, 'sms');
     const values = { variables: frozen(input.variables) };
     const { csvContacts: _csv, ...audienceFilter } = audience;
     void _csv;
@@ -231,7 +232,7 @@ export async function createSmsBroadcast(scope: TenantContext, raw: unknown, now
     // template_name stays empty: no WhatsApp template can have that name, so in a release that knows no SMS campaigns Meta refuses every send.
     const [created] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,
         status,scheduled_at,total_recipients,channel,sms_template_id,client_request_id,skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at)
-      VALUES(${accountId}::uuid,${userId}::uuid,${input.name},'','en_US',${JSON.stringify(stored)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,
+      VALUES(${accountId}::uuid,${userId}::uuid,${input.name},'','en_US',${JSON.stringify(stored)}::jsonb,${JSON.stringify({ ...audienceFilter, ...(skipIfFormCompleted && { skipIfFormCompleted }) })}::jsonb,
         ${scheduledAt ? 'scheduled' : 'sending'},${scheduledAt},0,'sms',${template.id}::uuid,${input.clientRequestId ?? null}::uuid,${audience.skipRecentDays ?? 0}::smallint,
         ${window?.start ?? null}::smallint,${window?.end ?? null}::smallint,${window?.timeZone ?? null},${csv ? userId : null}::uuid,${csv ? now : null}::timestamptz)
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id::text AS id`;
@@ -298,8 +299,8 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
   since?: string | null;
 }): Promise<SmsPassResult> {
   const { campaign, rows, pending, since, refused } = await smsWorkerTx(accountId, async (tx) => {
-    const [campaign] = await tx.$queryRaw<(Template & { stored: Record<string, SmsMapping> & { [SMS_TEMPLATE_KEY]: StoredTemplate }; provider: SmsProvider | null })[]>`
-      SELECT b.template_variables AS stored, t.id::text AS id, t.body, t.variables, t.url_host, t.category, t.is_code, t.tested_at IS NOT NULL AS tested, t.archived_at IS NOT NULL AS archived,
+    const [campaign] = await tx.$queryRaw<(Template & { stored: Record<string, SmsMapping> & { [SMS_TEMPLATE_KEY]: StoredTemplate }; provider: SmsProvider | null; audience: unknown })[]>`
+      SELECT b.template_variables AS stored, b.audience_filter AS audience, t.id::text AS id, t.body, t.variables, t.url_host, t.category, t.is_code, t.tested_at IS NOT NULL AS tested, t.archived_at IS NOT NULL AS archived,
         (SELECT s.provider FROM sms_connections s WHERE s.account_id=b.account_id) AS provider
       FROM broadcasts b LEFT JOIN sms_templates t ON t.account_id=b.account_id AND t.id=b.sms_template_id
       WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='sms'`;
@@ -326,7 +327,7 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
   // The frozen values belong to the text as it was. A changed one was never shown to the member who started the campaign.
   if (templateText(campaign) !== templateText(template)) return { ...result, halted: { code: 'template_changed', reason: 'template_changed' } };
   if (!campaign.provider) return { ...result, halted: { code: 'not_connected', reason: 'token_invalid' } };
-  const promotional = campaign.category === 'promotional';
+  const promotional = campaign.category === 'promotional', recheck = storedRecheck(campaign.audience);
   const guard = promotional ? await loadActiveSendGuard(accountId) : null;
   const intervalMs = smsIntervalMs(campaign.provider);
   // Only what a member typed, or uploaded themselves, was not chosen by the customer.
@@ -339,6 +340,14 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
       LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.id=${rowId}::uuid AND r.status='pending' AND r.outcome_uncertain_at IS NULL`;
     if (!person) return { kind: 'gone' } as const;
+    const key = broadcastIntentKey(broadcastId, rowId, 'sms', generation);
+    // Backlog 180: made for people who had not completed a form, and this one has since. As in deliverBroadcast.
+    const refusal = recheck && await recheckRefusal(tx, accountId, { recipientId: rowId, recheck, intentKeys: [key] });
+    if (refusal) {
+      await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${refusal.message}, error_code=${refusal.code}::int
+        WHERE account_id=${accountId}::uuid AND id=${rowId}::uuid AND status='pending'`;
+      return { kind: 'skipped' } as const;
+    }
     const now = new Date(), number = contactIndianMobile(person.phone);
     let reserved = false;
     if (promotional) {
@@ -351,14 +360,13 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
       if (verdict.kind === 'skip') {
         await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${MARKETING_LIMIT_SKIP_MESSAGE}, error_code=NULL
           WHERE account_id=${accountId}::uuid AND id=${rowId}::uuid AND status='pending'`;
-        return { kind: 'limit' } as const;
+        return { kind: 'skipped' } as const;
       }
       reserved = verdict.reserved;
     }
     const params = Array.isArray(person.params) ? person.params : [], values: Record<string, unknown> = {};
     for (const [i, { name }] of campaign.variables.entries())
       values[name] = campaign.stored[name].type !== 'stop_link' ? params[i] : person.contact_id ? await smsStopLink(tx, accountId, person.contact_id) : '';
-    const key = broadcastIntentKey(broadcastId, rowId, 'sms', generation);
     // An earlier try that ended without the provider having it is opened again. sendSms reads the intent first, so an unclear one stays unclear.
     const [row] = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO sms_messages(account_id, contact_id, template_id, source, source_ref, intent_key)
@@ -380,7 +388,7 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
     if (next.kind === 'held') return { ...result, heldUntil: next.until };
     if (next.kind !== 'send') {
       result.remaining--;
-      if (next.kind === 'limit') result.failed++;
+      if (next.kind === 'skipped') result.failed++;
       continue;
     }
     // The weekly slot goes back only when nothing was sent for certain.

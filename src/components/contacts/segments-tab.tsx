@@ -41,16 +41,18 @@ interface SegmentCard extends SegmentSummary {
   unavailable?: true;
   /** With unavailable: only agents and above may see this segment's people. */
   agents_only?: true;
+  /** With unavailable: only members who see every chat may see them (backlog 180). */
+  all_chats_only?: true;
   total: number | null;
   sendable: number | null;
   sample: { id: string; name: string | null }[];
 }
 
 /** Why a segment has no number (a segmentsTab key); null when it has one. */
-export function uncountedReason(card: Pick<SegmentCard, 'total' | 'unavailable' | 'agents_only'>): 'broken' | 'agentsOnly' | 'notCounted' | null {
+export function uncountedReason(card: Pick<SegmentCard, 'total' | 'unavailable' | 'agents_only' | 'all_chats_only'>): 'broken' | 'agentsOnly' | 'allChatsOnly' | 'notCounted' | null {
   if (card.total !== null) return null;
   if (!card.unavailable) return 'broken';
-  return card.agents_only ? 'agentsOnly' : 'notCounted';
+  return card.agents_only ? 'agentsOnly' : card.all_chats_only ? 'allChatsOnly' : 'notCounted';
 }
 
 export function SegmentsTab() {
@@ -214,6 +216,8 @@ export function SegmentsTab() {
         return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts('buttonTapped', { button: c.button })}`;
       case 'form_answer':
         return fieldLabel;
+      case 'form_status':
+        return `${fieldLabel} ${ts(`formStatusOps.${c.op}`)}${c.waitHours ? ` (${ts('formWait', { days: c.waitHours / 24 })})` : ''}`;
       case 'custom_field': {
         const name = fields.find((f) => f.id === c.fieldId)?.field_name ?? t('segmentsTab.deletedItem');
         return [name, ts(`ops.${c.op}`), c.value ?? ''].join(' ').trim();
