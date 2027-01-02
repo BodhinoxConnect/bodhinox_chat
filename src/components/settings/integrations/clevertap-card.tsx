@@ -3,7 +3,7 @@
 // Settings > Integrations > CleverTap (backlog 276). Hidden until the GET answers 200 (404 while CLEVERTAP_ENABLED is off, 403 for a member
 // who is not an admin). An admin connects a project (the passcode is tested first and never shown again), chooses what goes out, sends every
 // contact once, and gets the webhook address. The webhook secret lives in this screen only, after it was made, until Done or leaving.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Copy, KeyRound, Loader2, RefreshCw, Send, Unplug } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -120,7 +120,7 @@ export function ClevertapCard() {
   ) : null;
 }
 
-/** What goes with the connection, and whether waiting or a better passcode saves the delete requests that were not accepted yet. */
+/** What goes with the connection, and what saves the delete requests that were not accepted yet: a passcode that may delete, else waiting. */
 export function DisconnectText({ connection }: { connection: Pick<ClevertapConnectionDto, 'status' | 'deletions' | 'deletions_refused'> }) {
   const t = useTranslations('Clevertap.card');
   const needPasscode = connection.status === 'key_invalid' ? connection.deletions : connection.deletions_refused;
@@ -128,8 +128,7 @@ export function DisconnectText({ connection }: { connection: Pick<ClevertapConne
     <>
       <p>{t('disconnectText')}</p>
       {connection.deletions > 0 && <p className="mt-2 font-medium text-foreground">{t('disconnectDrops', { count: connection.deletions })}</p>}
-      {connection.deletions > needPasscode && <p className="mt-2">{t('disconnectWait')}</p>}
-      {needPasscode > 0 && <p className="mt-2">{t('disconnectPasscode')}</p>}
+      {connection.deletions > 0 && <p className="mt-2">{t(needPasscode > 0 ? 'disconnectPasscode' : 'disconnectWait')}</p>}
     </>
   );
 }
@@ -302,6 +301,9 @@ function Incoming({ connection: c, receipts, secret, busy, when, onSave, onRenew
 }) {
   const t = useTranslations('Clevertap.card');
   const th = useTranslations('IncomingHooks');
+  // Shown once, and below the fold after connecting: bring it into view.
+  const secretRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (secret) secretRef.current?.scrollIntoView({ block: 'center' }); }, [secret]);
   return (
     <SettingsGroup title={t('inTitle')} more={[{ label: t('renew'), icon: RefreshCw, disabled: busy, onSelect: onRenew }]}>
       <SettingsBlock className="space-y-3 text-xs text-muted-foreground">
@@ -309,7 +311,7 @@ function Incoming({ connection: c, receipts, secret, busy, when, onSave, onRenew
         <CopyValue name={t('address')} value={c.webhook_url} />
         <CopyValue name={t('headerName')} value={HOOK_SECRET_HEADER} />
         {secret ? (
-          <div className="space-y-2" role="status">
+          <div ref={secretRef} className="space-y-2" role="status">
             <CopyValue name={t('headerValue')} value={secret} />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="min-w-0 flex-[1_1_12rem] font-medium text-foreground">{th('addressOnce')}</p>

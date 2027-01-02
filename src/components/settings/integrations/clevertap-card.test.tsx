@@ -120,8 +120,9 @@ describe('CleverTap card', () => {
     expect(waiting).toContain('not accepted yet: 2');
     expect(waiting).toContain('We recommend waiting');
     expect(waiting).not.toContain('recommend entering a passcode');
+    // One of them needs a better passcode, which comes before waiting.
     const both = text({ deletions: 3, deletions_refused: 1 });
-    expect(both).toContain('We recommend waiting');
+    expect(both).not.toContain('We recommend waiting');
     expect(both).toContain('recommend entering a passcode');
     // Nothing is sent with a refused passcode, so waiting would not help.
     const refused = text({ status: 'key_invalid', deletions: 2 });
