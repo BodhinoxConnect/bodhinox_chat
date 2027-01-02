@@ -38,12 +38,12 @@ export interface ClevertapConnectionDto {
   fields: ClevertapField[]; events: ClevertapEvent[]; take_opt_outs: boolean;
   backfill_running: boolean; backfilled_at: string | null;
   last_pushed_at: string | null; last_received_at: string | null; last_error_code: string | null;
-  refused_count: number; waiting: number; unclear: number; deletions: number;
+  refused_count: number; waiting: number; unclear: number; deletions: number; deletions_refused: number;
 }
 export interface ClevertapReceiptDto { id: string; status: 'received' | 'done' | 'skipped' | 'failed'; reason: string | null; received_at: string }
 export interface ClevertapSettings { connection: ClevertapConnectionDto | null; receipts: ClevertapReceiptDto[] }
 
-type Row = Omit<ClevertapConnectionDto, 'webhook_url' | 'backfilled_at' | 'last_pushed_at' | 'last_received_at' | 'waiting' | 'unclear' | 'deletions'>
+type Row = Omit<ClevertapConnectionDto, 'webhook_url' | 'backfilled_at' | 'last_pushed_at' | 'last_received_at' | 'waiting' | 'unclear' | 'deletions' | 'deletions_refused'>
   & { hook_key: string; backfilled_at: Date | null; last_pushed_at: Date | null; last_received_at: Date | null };
 
 export function clevertapHookUrl(key: string): string {
@@ -66,9 +66,10 @@ export async function getClevertapSettings(actor: ClevertapActor): Promise<Cleve
     return { row, receipts };
   });
   if (!own.row) return { connection: null, receipts: [] };
-  const [counts] = await clevertapTx(accountId, (tx) => tx.$queryRaw<{ waiting: number; unclear: number; deletions: number }[]>`
+  const [counts] = await clevertapTx(accountId, (tx) => tx.$queryRaw<{ waiting: number; unclear: number; deletions: number; deletions_refused: number }[]>`
     SELECT count(*) FILTER (WHERE state<>'unclear')::int AS waiting, count(*) FILTER (WHERE state='unclear')::int AS unclear,
-      (SELECT count(*)::int FROM clevertap_deletions WHERE account_id=${accountId}::uuid) AS deletions
+      (SELECT count(*)::int FROM clevertap_deletions WHERE account_id=${accountId}::uuid) AS deletions,
+      (SELECT count(*)::int FROM clevertap_deletions WHERE account_id=${accountId}::uuid AND refused_at IS NOT NULL) AS deletions_refused
     FROM clevertap_outbox WHERE account_id=${accountId}::uuid`);
   const { hook_key, ...row } = own.row;
   return {
@@ -98,6 +99,7 @@ export async function connectClevertap(actor: ClevertapActor, body: unknown): Pr
         status='active', last_error_code=NULL, failure_count=0, next_push_at=now()
       WHERE account_id=${accountId}::uuid AND region=${auth.region} AND project_id=${auth.projectId} RETURNING id::text AS id`;
     if (same) {
+      await tx.$executeRaw`UPDATE clevertap_deletions SET refused_at=NULL WHERE account_id=${accountId}::uuid`;
       await auditTx(tx, accountId, userId, 'integrations.clevertap_connect', same.id, { same_project: true });
       return { secret: null };
     }

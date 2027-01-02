@@ -106,10 +106,15 @@ async function pass(accountId: string, connection: Connection, auth: ClevertapAu
   const done = async (result: ClevertapResult) => { await note(accountId, connection.id, result); return result.ok; };
 
   const gone = (await clevertapTx(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT contact_id::text AS id FROM clevertap_deletions
-    WHERE account_id=${accountId}::uuid ORDER BY created_at, contact_id LIMIT ${DELETE_MAX}::int`)).map((r) => r.id);
+    WHERE account_id=${accountId}::uuid AND refused_at IS NULL ORDER BY created_at, contact_id LIMIT ${DELETE_MAX}::int`)).map((r) => r.id);
   if (gone.length) {
     const result = await clevertapDelete(auth, gone);
-    // Only an accepted request ends it: after anything else the same ids are asked for again.
+    // Only an accepted request ends it. A refused one (a passcode may be allowed to upload and not to delete) is set aside and shown, so it
+    // never holds up the rest; connecting again asks once more. After no answer or a busy one the same ids go again.
+    if (!result.ok && (result.status === 'refused' || result.status === 'key_invalid')) {
+      await clevertapTx(accountId, (tx) => tx.$executeRaw`UPDATE clevertap_deletions SET refused_at=now() WHERE account_id=${accountId}::uuid AND contact_id=ANY(${gone}::uuid[])`);
+      return true;
+    }
     if (result.ok) await clevertapTx(accountId, (tx) => tx.$executeRaw`DELETE FROM clevertap_deletions WHERE account_id=${accountId}::uuid AND contact_id=ANY(${gone}::uuid[])`);
     return done(result);
   }

@@ -708,6 +708,7 @@ export const EXEMPT: Record<string, string> = {
   'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',
   'invitations/[token]/peek': 'invitation token, not a tenant id',
   'hooks/in/[token]': 'public webhook link: the secret token picks the workspace, no session (incoming-hooks.integration.test.ts)',
+  'hooks/clevertap/[key]': 'public webhook: the key names the workspace and the secret in the header must be its own, no session (clevertap.integration.test.ts)',
   'hooks/bookings/[provider]/[token]': 'public booking-app address: the secret token picks the workspace, no session (external-bookings.integration.test.ts)',
   'invitations/[token]/redeem': 'invitation token, not a tenant id',
   'crm/[resource]': 'data gateway: covered resource by resource in cross-tenant.contracts.integration.test.ts',

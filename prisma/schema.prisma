@@ -7437,6 +7437,7 @@ model clevertap_deletions {
   account_id String @db.Uuid
   contact_id String @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  refused_at DateTime? @db.Timestamptz(6)
   @@id([account_id, contact_id])
 }
 

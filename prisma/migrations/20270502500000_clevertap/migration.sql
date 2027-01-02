@@ -68,6 +68,8 @@ CREATE TABLE clevertap_deletions (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   contact_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  -- CleverTap refused the request: it waits for an admin to connect again, and holds up nothing else.
+  refused_at timestamptz,
   PRIMARY KEY (account_id, contact_id)
 );
 
@@ -113,13 +115,18 @@ CREATE TRIGGER set_updated_at BEFORE UPDATE ON clevertap_connections FOR EACH RO
 CREATE FUNCTION clevertap_collect(p_account uuid, p_contact uuid, p_conversation uuid, p_wanted text, p_event text, p_data jsonb, p_at timestamptz)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
+  -- First and outside the block below: for everybody else this is one lookup and no subtransaction.
+  IF NOT EXISTS (SELECT 1 FROM clevertap_connections c WHERE c.account_id = p_account AND c.status = 'active'
+      AND (p_wanted IS NULL OR p_wanted = ANY(c.events))) THEN RETURN; END IF;
+  BEGIN
   INSERT INTO clevertap_outbox(account_id, kind, contact_id, conversation_id, event, data, occurred_at)
   SELECT c.account_id, CASE WHEN p_wanted IS NULL THEN 'profile' ELSE 'event' END, p_contact, p_conversation, p_event,
     COALESCE(p_data, '{}'::jsonb), COALESCE(p_at, now())
   FROM clevertap_connections c
   WHERE c.account_id = p_account AND c.status = 'active' AND (p_wanted IS NULL OR p_wanted = ANY(c.events));
-EXCEPTION WHEN OTHERS THEN
-  RAISE LOG 'clevertap_collect: not collected (%)', SQLSTATE;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE LOG 'clevertap_collect: not collected (%)', SQLSTATE;
+  END;
 END $$;
 
 CREATE FUNCTION clevertap_contact_changed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -179,7 +186,7 @@ CREATE FUNCTION clevertap_due() RETURNS TABLE(account_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT c.account_id FROM clevertap_connections c
   WHERE c.status = 'active' AND c.next_push_at <= now() AND (c.backfill_running
-    OR EXISTS (SELECT 1 FROM clevertap_deletions d WHERE d.account_id = c.account_id)
+    OR EXISTS (SELECT 1 FROM clevertap_deletions d WHERE d.account_id = c.account_id AND d.refused_at IS NULL)
     OR EXISTS (SELECT 1 FROM clevertap_outbox o WHERE o.account_id = c.account_id AND o.state IN ('queued', 'sending')))
   ORDER BY c.next_push_at LIMIT 2000
 $$;

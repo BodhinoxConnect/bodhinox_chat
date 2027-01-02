@@ -16,7 +16,11 @@ The worker sends in batches, about once a minute (`src/lib/integrations/cleverta
 
 ## Contacts that go
 
-When a contact is erased, deleted or merged away, its waiting rows go at once and CleverTap is asked to delete the profile, by contact ID only. The request is repeated until CleverTap accepts it. CleverTap's pages differ on what happens then: one says the profile goes after 24 hours and its events are left out of every query, the other says about 48 hours and that events are kept under CleverTap's own retention policy. Disconnecting drops requests that were not sent yet, and leaves everything already sent in CleverTap.
+When a contact is erased, deleted or merged away, its waiting rows go at once and CleverTap is asked to delete the profile, by contact ID only. The request is repeated until CleverTap accepts it; a refused one is set aside, counted in the settings and asked for again after connecting again. CleverTap's pages differ on what happens then: one says the profile goes after 24 hours and its events are left out of every query, the other says about 48 hours and that events are kept under CleverTap's own retention policy. Disconnecting drops requests that were not sent yet, and leaves everything already sent in CleverTap.
+
+## Export and workspace deletion
+
+The workspace export leaves the connection and its waiting rows out, like every provider connection: they hold credentials and ids only. Deleting a workspace deletes them with it; profiles already in CleverTap stay there, so delete them in CleverTap first if they must go.
 
 ## What comes in
 
@@ -29,7 +33,7 @@ When a contact is erased, deleted or merged away, its waiting rows go at once an
 
 - Only people who are contacts already, found by our contact ID or by the phone number with its country code. Nobody is created.
 - A missing name or email is filled in; an existing one is never replaced.
-- Nobody is ever opted in. `whatsappSubscription: false` opts a contact out only when the admin chose that.
+- Nobody is ever opted in. `whatsappSubscription: false` opts a contact out only when the admin chose that. Leave that choice off until test 5 below is done: we never send CleverTap an opt-in, so it may call every profile unsubscribed, and nothing here opts those contacts back in.
 - A flow starts under the same checks as an incoming webhook link: plan (`api_access`), suspension, opt-out, block, number, paused bot, entry limits.
 - CleverTap sends no ID with a call and repeats one it got no answer to. The same person in the same call counts once in 24 hours, so a campaign that sends exactly the same twice in a day acts once.
 - At most 1 MB, 1,000 people and 300 calls a minute. A test call (`is_test`) changes nothing. A wrong address and a wrong secret answer the same 404.
@@ -43,5 +47,5 @@ Read on 2 January 2027 on developer.clevertap.com: `upload-user-profiles-api`, `
 1. A wrong passcode is refused when connecting (`dryRun=1` must answer 401 for it).
 2. Each region in use, Europe first.
 3. A contact with and without an opt-out, tags as text, one event of each kind.
-4. Erase a test contact and see its profile go.
+4. Erase a test contact and see its profile go (the passcode must be allowed to delete).
 5. A webhook campaign: the shape of the call, the header, the answer within 3 seconds, a repeat, and the real value of `whatsappSubscription`.

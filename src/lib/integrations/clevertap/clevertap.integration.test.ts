@@ -7,6 +7,12 @@ vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<t
 vi.mock('@/lib/flows/engine', () => ({ startFlowById: h.startFlow }));
 vi.mock('@/lib/whatsapp/resolve-conversation', () => ({ resolveConversationByPhone: h.resolveChat }));
 
+const gate = vi.hoisted(() => ({ locked: false }));
+vi.mock('@/lib/billing/feature-gate', async (original) => {
+  const real = await original<typeof import('@/lib/billing/feature-gate')>();
+  return { ...real, planIncludes: async (...args: Parameters<typeof real.planIncludes>) => !gate.locked && real.planIncludes(...args) };
+});
+
 import { POST as HOOK } from '@/app/api/hooks/clevertap/[key]/route';
 import { DELETE, GET, PATCH, POST } from '@/app/api/integrations/clevertap/route';
 import { POST as ROTATE } from '@/app/api/integrations/clevertap/secret/route';
@@ -40,7 +46,7 @@ describe.skipIf(!fixtureDatabaseUrls())('CleverTap (backlog 276, real database)'
   const settings = async (t = a) => (await GET(await request(t, 'admin', 'GET'))).json();
   const outbox = (t = a) => q<{ kind: string; state: string; event: string | null; contact_id: string | null }>('SELECT kind, state, event, contact_id::text AS contact_id FROM clevertap_outbox WHERE account_id=$1 ORDER BY id', [t.accountId]);
   const person = async (t = a, over: { name?: string | null; out?: boolean; blocked?: boolean } = {}) => {
-    const id = randomUUID(), number = `+9198${String(++phone).padStart(8, '0')}`;
+    const id: string = randomUUID(), number = `+9198${String(++phone).padStart(8, '0')}`;
     await q(`INSERT INTO contacts(id,account_id,user_id,name,phone,opted_out_at,blocked_at) VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END,CASE WHEN $7 THEN now() END)`,
       [id, t.accountId, t.users.owner.userId, over.name === undefined ? 'Asha' : over.name, number, over.out === true, over.blocked === true]);
     return { id, phone: number };
@@ -121,6 +127,8 @@ describe.skipIf(!fixtureDatabaseUrls())('CleverTap (backlog 276, real database)'
       expect((await POST(await request(a, role, 'POST', '', AUTH))).status).toBe(403);
       expect((await DELETE(await request(a, role, 'DELETE'))).status).toBe(403);
     }
+    for (const options of [{ omitCsrf: true }, { origin: 'https://evil.example' }])
+      expect((await POST(await request(a, 'admin', 'POST', '', AUTH, options))).status).toBe(403);
     const first = await connect();
     expect(first.secret).toMatch(/^bct_/);
     const [row] = await q<{ passcode_enc: string; hook_secret_hash: string }>('SELECT passcode_enc, hook_secret_hash FROM clevertap_connections WHERE account_id=$1', [a.accountId]);
@@ -288,6 +296,38 @@ describe.skipIf(!fixtureDatabaseUrls())('CleverTap (backlog 276, real database)'
     expect(JSON.stringify(asked)).not.toContain(erased.phone.slice(1));
     expect(calls.flatMap((c) => c.body.d ?? []).some((d) => d.identity === erased.id)).toBe(false);
     expect((await settings()).connection.deletions).toBe(0);
+  });
+
+  it('a refused delete request is set aside and shown, holds up nothing, and is asked for again after connecting again', async () => {
+    for (const status of [400, 403]) {
+      await connect();
+      const gone = await person();
+      await q('DELETE FROM contacts WHERE id=$1', [gone.id]);
+      const { id } = await person();
+      replies = [{ status, body: {} }];
+      await push();
+      expect(calls.at(-1)!.body.d!.map((d) => d.identity)).toContain(id);
+      expect((await settings()).connection).toMatchObject({ status: 'active', deletions: 1, deletions_refused: 1, waiting: 0 });
+      const before = calls.length;
+      await push();
+      expect(calls).toHaveLength(before);
+      await connect();
+      await push();
+      expect(calls.at(-1)!.body.identity).toEqual([gone.id]);
+      expect((await settings()).connection).toMatchObject({ deletions: 0, deletions_refused: 0 });
+    }
+  });
+
+  it('webhook: a plan without API access applies nothing', async () => {
+    const { settings: s, secret } = await connect();
+    await q("UPDATE account_subscriptions SET plan_id='basic' WHERE account_id=$1", [a.accountId]);
+    const { id } = await person(a, { name: null });
+    await post(s.connection.webhook_url, secret, { targetId: 1, profiles: [{ identity: id, name: 'Ravi' }] });
+    gate.locked = true;
+    await work();
+    gate.locked = false;
+    expect(await receipts()).toEqual([{ status: 'skipped', reason: 'plan_locked', fields: null }]);
+    expect((await contact(id)).name).toBeNull();
   });
 
   it('the scheduler queues one job a minute for a workspace with work, none for the others', async () => {
