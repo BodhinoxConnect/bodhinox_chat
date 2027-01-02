@@ -30,6 +30,8 @@ export const REQUIRED_SCOPES = {
   capi: ['whatsapp_business_manage_events'],
   // Pause / resume, budgets, end dates and names of existing campaigns, ad sets and ads.
   manage: ['ads_management'],
+  // New ads, which run from a Page.
+  create: ['ads_management', 'pages_manage_ads'],
 } as const;
 export type MetaAdsFeature = keyof typeof REQUIRED_SCOPES;
 
@@ -87,6 +89,24 @@ export function adsQualifiedLeadsEnabled(env: Env = process.env): boolean {
  */
 export function adLeadDealsEnabled(env: Env = process.env): boolean {
   return env.AD_LEAD_DEALS_ENABLED === 'true';
+}
+
+/**
+ * META_ADS_MULTI_LOGIN_ENABLED (backlog 62, exactly "true"; default off): an admin may connect a second and
+ * further Facebook login. Off: a second one is refused as before; logins that are already connected keep working.
+ * Web and worker: the worker reads it only to check the daily limit again before it sends (spendLimitTx).
+ */
+export function metaAdsMultiLoginEnabled(env: Env = process.env): boolean {
+  return env.META_ADS_MULTI_LOGIN_ENABLED === 'true';
+}
+
+/**
+ * AD_WRITTEN_ADS_ENABLED (backlog 61, exactly "true", web only; default off): the ads Khaga wrote are kept in a list, a web page can
+ * be what they are written from, and a photo of the shop's own product can be their picture. Off: nothing is kept, no page is read
+ * and the routes under /api/meta-ads/written answer 404; rows kept before stay for when it is on again.
+ */
+export function adWrittenAdsEnabled(env: Env = process.env): boolean {
+  return env.AD_WRITTEN_ADS_ENABLED === 'true';
 }
 
 /** The full config, or null unless the flag is on and every required value is set. */

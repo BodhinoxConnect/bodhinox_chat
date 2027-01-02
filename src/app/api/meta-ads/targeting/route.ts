@@ -1,4 +1,4 @@
-// GET /api/meta-ads/targeting?type=interest|place|locale&q=... — admin.
+// GET /api/meta-ads/targeting?type=interest|place|locale&q=...(&adAccountId=<id>: with its login) — admin.
 // Meta's targeting search for the Create ad dialog: interests, cities and
 // regions, or languages. 200 { options }. 503 meta_ads_not_enabled /
 // manage_not_enabled, 400 invalid_request, 403, 404 not_connected, 409 token_invalid, 429, 502.
@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
+import { parseAdAccountFilter } from '@/lib/meta-ads/accounts';
 import { searchAdTargeting } from '@/lib/meta-ads/create';
 import { TARGETING_SEARCH_TYPES, type TargetingSearchType } from '@/lib/meta-ads/graph';
 import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     const type = params.get('type') as TargetingSearchType;
     const q = params.get('q') ?? '';
     if (!TARGETING_SEARCH_TYPES.includes(type) || q.length > 100) return metaAdsErrorResponse('invalid_request');
-    return NextResponse.json({ options: await searchAdTargeting(actorOf(session), type, q) }, { headers: NO_STORE });
+    return NextResponse.json({ options: await searchAdTargeting(actorOf(session), type, q, parseAdAccountFilter(params.get('adAccountId'))) }, { headers: NO_STORE });
   } catch (error) {
     return metaAdsRouteError(error);
   }

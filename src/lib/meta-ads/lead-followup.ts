@@ -137,7 +137,7 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
   if (await isSuspended(tx, accountId)) return skip('workspace_suspended');
   if (!planAllows) return skip('plan_locked');
   // A lead of another ad account (the workspace reconnected since) is never answered.
-  if ((await loadActiveConnectionTx(tx, accountId))?.id !== lead.connection_id) return skip('connection_changed');
+  if ((await loadActiveConnectionTx(tx, accountId, { connectionId: lead.connection_id }))?.id !== lead.connection_id) return skip('connection_changed');
   const [rule] = await tx.$queryRaw<RuleRow[]>`
     SELECT enabled, template_name, template_language, whatsapp_config_id::text AS whatsapp_config_id, variable_map, consent_confirmed_at
     FROM meta_lead_followup_rules WHERE account_id=${accountId}::uuid AND form_id=${lead.form_id}`;

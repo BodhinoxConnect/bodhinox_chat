@@ -9022,6 +9022,7 @@
         "meta_ads_not_enabled": "Meta ads are not enabled.",
         "not_connected": "No Meta ads connection.",
         "already_connected": "Meta ads are already connected. Disconnect first.",
+        "start_again": "The Facebook login changed while you were connecting. Start again.",
         "page_in_use": "This Page is connected to another workspace.",
         "token_invalid": "Meta access expired. Connect again.",
         "invalid_choice": "Choose an ad account and Page from the list.",
@@ -9043,7 +9044,36 @@
       "lastError": "Last Meta error code: {code}",
       "reconnect": "Reconnect",
       "reconnectConfirm": "Reconnect to Facebook?",
-      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept. The daily budget cap is kept only if you choose the same ad account again. For another ad account, set a new cap in Campaigns."
+      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept. The daily budget cap is kept only if you choose the same ad account again. For another ad account, set a new cap in Campaigns.",
+      "logins": {
+        "title": "Facebook logins",
+        "description": "Each Facebook login brings its own ad accounts and Pages, and counts as one integration of your plan.",
+        "connectAnother": "Connect another login",
+        "newLogin": "New Facebook login",
+        "expired": "Access expired",
+        "reconnectBody": "Log in with the same Facebook account and allow everything Facebook asks. The ad accounts, Pages and settings of this login stay as they are.",
+        "otherRenewed": "This Facebook account was already connected here. Its login was renewed.",
+        "otherNew": "This is another Facebook account. Choose its ad account and Page, or disconnect it again. The earlier login is unchanged.",
+        "disconnectConfirm": "Disconnect {name}?",
+        "disconnectBody": "New leads from its Pages, results of its ad accounts and conversions stop here. Making and changing its ads, ad rules and audience updates stop too. Ads on Meta keep running. The daily limit comes back only if you connect again with the same main ad account. Limits of its other ad accounts are removed. Stored results and leads are kept, and other logins keep working.",
+        "disconnected": "Facebook login disconnected",
+        "pages": "Pages",
+        "pagesDescription": "Leads from these Pages reach this workspace. The country code is used for phone numbers in leads that have none. Without it, such a lead gets no contact.",
+        "addPage": "Add a Page",
+        "noMorePages": "This Facebook login manages no other Page.",
+        "firstPage": "Goes only with the login",
+        "countryCode": "Country code for numbers without one",
+        "late": "New leads from this Page arrive late, about once an hour. Reconnect to try again.",
+        "removePageBody": "New leads from this Page no longer reach Bodhinox. Stored leads are kept.",
+        "pagesSaved": "Pages saved",
+        "errors": {
+          "taken": "Another login or workspace already uses this. Choose another one.",
+          "lost": "This Facebook account no longer has the ad account or Page of its login. Nothing was changed.",
+          "unknown": "Meta did not accept this login. Try again. If a login in the list has expired, disconnect it first and then connect it again.",
+          "tooManyPages": "This login has the highest number of Pages already.",
+          "plan": "Your plan does not allow another one. Upgrade your plan or disconnect something first."
+        }
+      }
     },
     "zoom": {
       "title": "Zoom meetings",
@@ -12627,6 +12657,7 @@
       "notEnabled": "Meta ads are not enabled",
       "notConnected": "No Meta ads connection",
       "alreadyConnected": "Meta ads are already connected",
+      "startAgain": "The Facebook login changed while you were connecting. Start again.",
       "pageInUse": "This Page is connected to another workspace",
       "tokenInvalid": "Meta access expired; connect again",
       "rateLimited": "Too many requests",
@@ -12643,6 +12674,7 @@
       "manageNotEnabled": "Changing ads from Bodhinox is not turned on yet.",
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
+      "limitNeeded": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first.",
       "endDatePassed": "The end date has passed or is less than a day away. Start a new ad from this one and choose a new end date.",
       "noScheduledTime": "None of the chosen days falls between start and end.",
       "nameTaken": "An audience with this name already exists in this ad account.",
@@ -24681,7 +24713,14 @@
       "linkClicks30": "Link clicks (30 days)",
       "purchases30": "Purchases (30 days)",
       "refreshing": "Refreshing…",
-      "refreshNothing": "Nothing new from Meta yet. Try again in a few minutes."
+      "refreshNothing": "Nothing new from Meta yet. Try again in a few minutes.",
+      "setCapIn": "Budget cap in {currency}",
+      "limitNeededIn": "Ad accounts in {currency} have no daily budget cap of their own yet. Until you set one, nothing new is started and no budget is raised there.",
+      "stopped": {
+        "limit": "Not sent: the ad account still needs a daily budget cap in its own currency.",
+        "other": "Not sent to Meta: the connection, a permission or a setting changed in the meantime. Try again.",
+        "over": "Not sent: the budget is above your workspace’s daily limit."
+      }
     },
     "openAdsManager": "Open Meta Ads Manager",
     "createAd": "Add ad",
@@ -24861,7 +24900,9 @@
         "meta_error": "Meta did not accept this. Try again in a moment.",
         "generic": "Something went wrong. Try again.",
         "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
-        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel."
+        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel.",
+        "limit_needed": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first. Set it under Campaigns, in the menu with the three dots.",
+        "photo_unusable": "This product has no photo an ad can use. Choose a picture instead."
       },
       "ctas": {
         "SIGN_UP": "Sign up",
@@ -24967,7 +25008,9 @@
           "invalid_key": "The AI provider key was refused.",
           "manage_not_enabled": "Ad management is not turned on.",
           "member_limit": "You have used your own AI limit for this month. An admin of your workspace can raise it.",
-          "generic": "That did not work. Try again."
+          "generic": "That did not work. Try again.",
+          "page_unreadable": "This page could not be read. Check the address, or describe what you want to advertise.",
+          "change_pending": "These ads are still being written. Try again in a moment."
         },
         "shape": "Image shape",
         "shapes": {
@@ -25055,7 +25098,9 @@
         "notPurchase": "Reports in Bodhinox count purchases, not this event. An automatic rule on cost per result only alerts you about this ad and never pauses it.",
         "none": "This ad account has no Meta pixel, so Meta cannot see sales on your website. Choose Visits, or first add a pixel in Meta Events Manager.",
         "quiet": "This pixel has received no events in the last 7 days, so Meta may not find buyers. Check it in Meta Events Manager, or choose Visits."
-      }
+      },
+      "formOtherPage": "The chosen form belongs to another Page. Choose that Page, or another form.",
+      "firstPageLost": "The Page this login was connected with is no longer available at Meta. Reconnect the login in the ads settings, or use another connected Page."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -25113,7 +25158,8 @@
         "instagram_not_linked": "No Instagram account is linked to the Page",
         "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
         "other": "This ad could not be created",
-        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel."
+        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel.",
+        "limit_needed": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first. Set it under Campaigns, in the menu with the three dots."
       }
     },
     "accounts": {
@@ -25231,7 +25277,8 @@
       "removeBody": "Bodhinox stops updating it. The audience stays in your Meta ad account.",
       "removeAction": "Remove",
       "needsAttention": "Needs your attention",
-      "others": "Your other audiences"
+      "others": "Your other audiences",
+      "firstPageOnly": "This uses the first Page of the ad account's Facebook login."
     },
     "variant": {
       "title": "Add A/B variant",
@@ -25410,7 +25457,9 @@
         "createHint": "Start getting chats and leads from Facebook and Instagram.",
         "expired": "Facebook access expired. Results and leads are no longer updated.",
         "noAccounts": "This Facebook account has no ad account yet. Make one in Meta Business Settings, then refresh the list.",
-        "noPages": "This Facebook account manages no Page yet. Make one on Facebook, then refresh the list."
+        "noPages": "This Facebook account manages no Page yet. Make one on Facebook, then refresh the list.",
+        "loginsHint": "Each login is in the list below. Connect, reconnect or disconnect there.",
+        "perAdHint": "You choose it for each ad. Change what is connected in the list below."
       }
     },
     "loading": "Loading",
@@ -25705,7 +25754,27 @@
       "edit": "Quick edits",
       "editDone": "Done",
       "run": "Run ad",
-      "inAccount": "Pictures and ads go to {account}."
+      "inAccount": "Pictures and ads go to {account}.",
+      "written": {
+        "title": "Ads written before",
+        "untitled": "From a web page",
+        "open": "Open",
+        "openLabel": "Open the ads for {about}",
+        "deleteLabel": "Delete the ads for {about}",
+        "deleteTitle": "Delete these ads?",
+        "deleteBody": "The texts written for {about} are deleted. Ads you already made from them stay.",
+        "delete": "Delete",
+        "showAll": "Show all {count}",
+        "loadFailed": "The ads written before could not be loaded.",
+        "gone": "These ads were deleted in the meantime.",
+        "notKept": "These ads could not be kept. Copy what you need before you leave this page.",
+        "full": "The list is full ({max}), so these ads are not kept. Delete some to keep new ones."
+      },
+      "pageLink": "Write from a web page",
+      "pageLabel": "Web page to write from",
+      "pageHelp": "Khaga reads the public text of this page. Check what it took from there.",
+      "pageRemove": "Remove the web page",
+      "productPhoto": "Use the product photo"
     },
     "chatLeads": {
       "sourceLabel": "Where leads came from",

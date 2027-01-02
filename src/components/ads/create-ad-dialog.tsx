@@ -124,7 +124,7 @@ const AGES = Array.from({ length: 48 }, (_, i) => 18 + i);
 const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 type Step = (typeof SECTIONS)[number];
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'currency_not_supported', 'token_invalid', 'manage_not_enabled',
-  'over_total_cap', 'no_scheduled_time', 'pixel_not_available', 'not_connected', 'rate_limited', 'meta_error']);
+  'limit_needed', 'over_total_cap', 'no_scheduled_time', 'pixel_not_available', 'not_connected', 'rate_limited', 'meta_error']);
 
 const HTTPS = /^https:\/\/\S+$/;
 
@@ -182,6 +182,45 @@ export function AudiencesGone({ count }: { count: number }) {
     <p role="alert" data-testid="create-ad-audiences-gone" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-200">
       {ts('audiencesGone', { count })}
     </p>
+  );
+}
+
+/** A Page the ad account's login manages. */
+export interface AdPage { id: string; name: string | null; connected: boolean; first?: true }
+
+/** The Page an ad runs from, the one shown (they differ only with one login: some kinds always use the connected Page) and the ones to choose from. */
+export function pageChoice(pages: AdPage[], chosen: string, { multi, connectedOnly }: { multi: boolean; connectedOnly: boolean }) {
+  const own = pages.find((p) => p.first) ?? pages.find((p) => p.connected);
+  const picked = pages.find((p) => p.id === chosen);
+  const pageId = (multi && connectedOnly && !picked?.connected ? own : picked ?? own)?.id ?? '';
+  return {
+    pageId, shownPageId: connectedOnly && !multi ? own?.id ?? '' : pageId, choices: multi && connectedOnly ? pages.filter((p) => p.connected) : pages,
+    /** The Page the login was connected with is not among those Meta still shows it. */
+    firstLost: multi && pages.length > 0 && !pages.some((p) => p.first),
+  };
+}
+
+/** The Page of a new ad, when there is a choice; and that the login lost its first one. */
+export function PageField({ pages, chosen, multi, connectedOnly, onChoose }: {
+  pages: AdPage[]; chosen: string; multi: boolean; connectedOnly: boolean; onChoose: (pageId: string) => void;
+}) {
+  const t = useTranslations('Ads.create');
+  const { shownPageId, choices, firstLost } = pageChoice(pages, chosen, { multi, connectedOnly });
+  return (
+    <>
+      {pages.length > 1 && (
+        <div className="space-y-1">
+          <Label htmlFor="create-ad-page">{t('page')}</Label>
+          <OptionSelect id="create-ad-page" value={shownPageId}
+            disabled={connectedOnly && choices.length < 2 || connectedOnly && !multi} onValueChange={onChoose}
+            options={choices.map((p) => ({ value: p.id, label: `${p.name ?? p.id}${p.connected ? ` · ${t('connectedPage')}` : ''}` }))} />
+          {connectedOnly && !multi && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
+        </div>
+      )}
+      {firstLost && (
+        <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t('firstPageLost')}</p>
+      )}
+    </>
   );
 }
 
@@ -277,7 +316,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [aiImageOpen, setAiImageOpen] = useState(false);
   const [imagePrompt, setImagePrompt] = useState('');
   const [uploading, setUploading] = useState(false);
-  const [forms, setForms] = useState<{ id: string; name: string | null }[] | null>(null);
+  const [forms, setForms] = useState<{ id: string; name: string | null; pageId?: string | null }[] | null>(null);
   const [formsFailed, setFormsFailed] = useState(false);
   const [formsTry, setFormsTry] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -286,10 +325,13 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [exclude, setExclude] = useState<string[]>([]);
   const [audiencesGone, setAudiencesGone] = useState(0);
   const [bidCap, setBidCap] = useState('');
-  const [pages, setPages] = useState<{ id: string; name: string | null; connected: boolean }[]>([]);
+  const [pages, setPages] = useState<AdPage[]>([]);
   const [chosenPage, setPageId] = useState('');
   // The connected Page until another one is chosen; a Page this login no longer manages is not kept.
-  const pageId = (pages.find((p) => p.id === chosenPage) ?? pages.find((p) => p.connected))?.id ?? '';
+  // With several logins on, a login can have several connected Pages: such a kind runs from any of them.
+  const multi = accounts.some((a) => a.connectionId);
+  const connectedOnly = CONNECTED_PAGE_KINDS.includes(kind);
+  const { pageId, shownPageId } = pageChoice(pages, chosenPage, { multi, connectedOnly });
   const [templates, setTemplates] = useState<{ id: string; name: string; settings: SavedSetup }[]>([]);
   // An earlier ad being read; an answer that comes after another choice or a new opening is dropped.
   const [filling, setFilling] = useState(false);
@@ -304,7 +346,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const currency = accounts.find((a) => a.adAccountId === account)?.currency ?? null;
   const accountAudiences = (audiences ?? []).filter((a) => a.adAccountId === account);
   // A form that is gone from the Page (an old setup or ad) is not kept.
-  const formId = forms?.some((f) => f.id === leadFormId) ? leadFormId : '';
+  // A form works only on its own Page.
+  const pageForms = multi ? forms?.filter((f) => !f.pageId || f.pageId === pageId) ?? null : forms;
+  const formId = pageForms?.some((f) => f.id === leadFormId) ? leadFormId : '';
 
   // The Pages this login manages, the saved setups and the latest ads, once per opening.
   useEffect(() => {
@@ -313,10 +357,6 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     fillSeq.current += 1;
     setFilling(false);
     setPageId('');
-    authFetch('/api/meta-ads/pages', { cache: 'no-store' })
-      .then(async (res) => (res.ok ? ((await res.json()) as { pages: { id: string; name: string | null; connected: boolean }[] }).pages : []))
-      .then((list) => { if (live) setPages(list); })
-      .catch(() => {});
     authFetch('/api/meta-ads/templates', { cache: 'no-store' })
       .then(async (res) => (res.ok ? ((await res.json()) as { templates: { id: string; name: string; settings: SavedSetup }[] }).templates : []))
       .then((list) => { if (live) setTemplates(list); })
@@ -487,11 +527,24 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setStep(startFrom.people || !startFrom.budget ? 'audience' : startFrom.image && linked ? 'review' : 'ad');
   }, [startFrom]);
 
+  // The Pages of the login; with several logins on, of the one that has the ad account.
+  const pagesUrl = multi ? account && `/api/meta-ads/pages?adAccountId=${encodeURIComponent(account)}` : '/api/meta-ads/pages';
+  useEffect(() => {
+    if (!open || !pagesUrl) return;
+    let live = true;
+    if (multi) setPages([]);
+    authFetch(pagesUrl, { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as { pages: AdPage[] }).pages : []))
+      .then((list) => { if (live) setPages(list); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [open, multi, pagesUrl]);
+
   useEffect(() => {
     if (!open || kind !== 'lead_form' || forms) return;
     setFormsFailed(false);
     authFetch('/api/meta-ads/leads/forms', { cache: 'no-store' })
-      .then(async (res) => { if (!res.ok) throw new Error(); return ((await res.json()) as { forms: { id: string; name: string | null }[] }).forms; })
+      .then(async (res) => { if (!res.ok) throw new Error(); return ((await res.json()) as { forms: { id: string; name: string | null; pageId?: string | null }[] }).forms; })
       .then(setForms)
       .catch(() => setFormsFailed(true));
   }, [open, kind, forms, formsTry]);
@@ -773,7 +826,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           imageHash: cover.hash, imageUrl: cover.url, whatsappNumber: kind === 'whatsapp' && whatsappNumber.trim() ? whatsappNumber.trim() : null,
           welcomeMessage: kind === 'whatsapp' && welcome.trim() ? welcome.trim() : null, publish,
           bidCapMinor: bidCap.trim() ? bidCapMinor : null,
-          pageId: pageId && !CONNECTED_PAGE_KINDS.includes(kind) && !pages.find((p) => p.id === pageId)?.connected ? pageId : null,
+          pageId: multi ? pageId || null : pageId && !connectedOnly && !pages.find((p) => p.id === pageId)?.connected ? pageId : null,
           format, videoId: format === 'video' ? video?.id : undefined,
           cards: format === 'carousel' ? cards.map((c) => ({
             imageHash: c.image!.hash, headline: c.headline.trim() || null, description: c.description.trim() || null,
@@ -894,15 +947,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               options={accounts.map((a) => ({ value: a.adAccountId, label: `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}` }))} />
           </div>
         )}
-        {pages.length > 1 && (
-          <div className="space-y-1">
-            <Label htmlFor="create-ad-page">{t('page')}</Label>
-            <OptionSelect id="create-ad-page" value={CONNECTED_PAGE_KINDS.includes(kind) ? (pages.find((p) => p.connected)?.id ?? '') : pageId}
-              disabled={CONNECTED_PAGE_KINDS.includes(kind)} onValueChange={setPageId}
-              options={pages.map((p) => ({ value: p.id, label: `${p.name ?? p.id}${p.connected ? ` · ${t('connectedPage')}` : ''}` }))} />
-            {CONNECTED_PAGE_KINDS.includes(kind) && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
-          </div>
-        )}
+        <PageField pages={pages} chosen={chosenPage} multi={multi} connectedOnly={connectedOnly} onChoose={setPageId} />
         {templates.length + earlier.length > 0 && (
           <div className="space-y-1" data-testid="create-ad-setups">
             <Label htmlFor="create-ad-setup">{ts('startFrom')}</Label>
@@ -1096,11 +1141,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             <p className="text-xs text-muted-foreground">{t('audiencesHelp')}</p>
           </div>
         )}
-        <TargetingPicker id="create-ad-places" type="place" label={t('targeting.places')} help={t('targeting.placesHelp')} max={25}
+        <TargetingPicker adAccountId={multi ? account : undefined} id="create-ad-places" type="place" label={t('targeting.places')} help={t('targeting.placesHelp')} max={25}
           chosen={places} onAdd={(c) => setPlaces([...places, c])} onRemove={(c) => setPlaces(places.filter((x) => x !== c))} />
-        <TargetingPicker id="create-ad-interests" type="interest" label={t('targeting.interests')} help={t('targeting.interestsHelp')} max={25}
+        <TargetingPicker adAccountId={multi ? account : undefined} id="create-ad-interests" type="interest" label={t('targeting.interests')} help={t('targeting.interestsHelp')} max={25}
           chosen={interests} onAdd={(c) => setInterests([...interests, c])} onRemove={(c) => setInterests(interests.filter((x) => x !== c))} />
-        <TargetingPicker id="create-ad-languages" type="locale" label={t('targeting.languages')} max={10}
+        <TargetingPicker adAccountId={multi ? account : undefined} id="create-ad-languages" type="locale" label={t('targeting.languages')} max={10}
           chosen={languages} onAdd={(c) => setLanguages([...languages, c])} onRemove={(c) => setLanguages(languages.filter((x) => x !== c))} />
         <div className="space-y-1">
           <Label htmlFor="create-ad-bid-cap">{t('bidCap', { currency: currency ?? '' })}</Label>
@@ -1272,8 +1317,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               <Label htmlFor="create-ad-form">{t('leadForm')}</Label>
               <OptionSelect id="create-ad-form" value={formId} onValueChange={setLeadFormId}
                 placeholder={forms === null && !formsFailed ? t('loadingForms') : t('chooseForm')}
-                options={(forms ?? []).map((f) => ({ value: f.id, label: f.name ?? f.id }))} />
-              {forms !== null && forms.length === 0 && <p className="text-xs text-muted-foreground">{t('noForms')}</p>}
+                options={(pageForms ?? []).map((f) => ({ value: f.id, label: f.name ?? f.id }))} />
+              {pageForms !== null && pageForms.length === 0 && <p className="text-xs text-muted-foreground">{t('noForms')}</p>}
+              {multi && !formId && forms?.some((f) => f.id === leadFormId) && <p role="status" className="text-xs text-muted-foreground">{t('formOtherPage')}</p>}
               {forms === null && formsFailed && (
                 <p role="alert" className="flex flex-wrap items-center gap-x-2 text-xs text-destructive">
                   {tAds('loadFailed')}
@@ -1321,7 +1367,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     [t('goalPlain'), goalTitle],
     ...(sales && pixel ? [[t('aim.pixel'), `${pixel.name ?? pixel.id} · ${t(`aim.events.${salesEvent}`)}`] as [string, string]] : []),
     [t('adAccount'), accounts.find((a) => a.adAccountId === account)?.name ?? account],
-    ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-'] as [string, string]] : []),
+    ...(pages.length > 1 ? [[t('page'), pages.find((p) => p.id === shownPageId)?.name ?? pageName ?? '-'] as [string, string]] : []),
     [t(total ? 'totalBudgetPlain' : 'dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoney(budgetMinor, currency) : '-'],
     ...(bidCap.trim() ? [[t('bidCapPlain'), `${bidCap} ${currency ?? ''}`] as [string, string]] : []),
     [t('schedule'), <>{startAt ? when(startAt) : ''}{endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}{totalSpend && <span className="block text-xs font-normal text-muted-foreground">{totalSpend}</span>}{runTimes && <span className="block text-xs font-normal text-muted-foreground">{runTimesText(locale, runTimes)}<span className="block">{t('hoursHelp')}</span></span>}</>],
@@ -1428,8 +1474,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           {step === 'goal' ? goalStep : step === 'audience' ? audienceStep : step === 'ad' ? adStep : reviewStep}
         </StepPanes>
       </SheetContent>
-      <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} onCreated={(form) => {
-        setForms([...(forms ?? []), { id: form.id, name: form.name }]);
+      <LeadFormDialog open={leadFormOpen} onOpenChange={setLeadFormOpen} target={multi && pageId ? { adAccountId: account, pageId } : undefined} pageName={(pageId && pages.find((p) => p.id === pageId)?.name) || pageName} onCreated={(form) => {
+        setForms([...(forms ?? []), { id: form.id, name: form.name, ...(multi ? { pageId } : {}) }]);
         setLeadFormId(form.id);
       }} />
     </Sheet>

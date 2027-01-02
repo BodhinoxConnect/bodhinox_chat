@@ -90,10 +90,12 @@ export const EXPORT_DOMAINS = [
   // v2.1-h: which CRM record is which contact, with the copied fields. The connection itself holds credentials and stays out.
   // Left out of the archive (no file, no manifest count) when the workspace has none, so exports are unchanged until a CRM is used.
   { file: 'crm_record_links', table: 'crm_record_links', key: ['id'], skipWhenEmpty: true },
+  // Backlog 61: the ads Khaga wrote that were kept (not one still being written, or written while the list was full); absent for a workspace that has none.
+  { file: 'written_ads', table: 'meta_ad_written', key: ['id'], skipWhenEmpty: true, only: 't.listed AND t.variants IS NOT NULL' },
   // v3.3-d: Instagram posts made here and the facts of their files (the keys are dropped by EXCLUDED_COLUMN).
   { file: 'instagram_posts', table: 'instagram_scheduled_posts', key: ['id'], skipWhenEmpty: true },
   { file: 'instagram_post_files', table: 'instagram_scheduled_post_media', key: ['id'], skipWhenEmpty: true },
-] as const satisfies readonly { file: string; table: string; key: readonly string[]; skipWhenEmpty?: boolean }[];
+] as const satisfies readonly { file: string; table: string; key: readonly string[]; skipWhenEmpty?: boolean; only?: string }[];
 
 /**
  * Columns never exported: encrypted values, secrets, tokens, hashes, passwords,
@@ -232,10 +234,13 @@ export class StreamingZip {
 
 const worker = (accountId: string) => ({ accountId, role: 'owner' as const });
 
-/** Whether the workspace has any row in `table` (a fixed table name from EXPORT_DOMAINS). */
-async function hasRows(accountId: string, table: string): Promise<boolean> {
+/** The rows of a domain that are left in, when not all are (fixed SQL from EXPORT_DOMAINS). */
+const onlyOf = (domain: (typeof EXPORT_DOMAINS)[number]) => ('only' in domain ? Prisma.raw(`AND ${domain.only}`) : Prisma.empty);
+
+/** Whether the workspace has any row of `domain` to export. */
+async function hasRows(accountId: string, domain: (typeof EXPORT_DOMAINS)[number]): Promise<boolean> {
   const rows = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ one: number }[]>(Prisma.sql`
-    SELECT 1 AS one FROM ${Prisma.raw(`"${table}"`)} t WHERE t.account_id=${accountId}::uuid LIMIT 1`), getWorkerPrisma());
+    SELECT 1 AS one FROM ${Prisma.raw(`"${domain.table}"`)} t WHERE t.account_id=${accountId}::uuid ${onlyOf(domain)} LIMIT 1`), getWorkerPrisma());
   return rows.length > 0;
 }
 
@@ -253,7 +258,7 @@ async function writeDomain(zip: StreamingZip, accountId: string, domain: (typeof
       : Prisma.empty;
     const rows = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ row: Record<string, unknown>; k: string[] }[]>(Prisma.sql`
       SELECT to_jsonb(t) AS row, ARRAY[${Prisma.join(domain.key.map((k) => Prisma.raw(`t."${k}"::text`)), ', ')}] AS k
-      FROM ${table} t WHERE t.account_id=${accountId}::uuid ${after}
+      FROM ${table} t WHERE t.account_id=${accountId}::uuid ${onlyOf(domain)} ${after}
       ORDER BY ${keyList} LIMIT ${pageSize}`), getWorkerPrisma());
     if (!rows.length) break;
     await zip.write(rows.map((r) => `${JSON.stringify(sanitizeRow(r.row))}\n`).join(''));
@@ -272,7 +277,7 @@ export async function buildWorkspaceExport(accountId: string, exportId: string, 
   const zip = new StreamingZip(sink, now);
   const counts: Record<string, number> = {};
   for (const domain of EXPORT_DOMAINS) {
-    if ('skipWhenEmpty' in domain && domain.skipWhenEmpty && !(await hasRows(accountId, domain.table))) continue;
+    if ('skipWhenEmpty' in domain && domain.skipWhenEmpty && !(await hasRows(accountId, domain))) continue;
     counts[domain.file] = await writeDomain(zip, accountId, domain, options.pageSize ?? EXPORT_PAGE_SIZE);
   }
   await zip.begin('manifest.json');

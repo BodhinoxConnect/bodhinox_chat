@@ -23,9 +23,9 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
-import { adAccountCurrencyTx } from './accounts';
-import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
+import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
+import { adAccountCurrencyTx, spendLimitTx, type LoginLimit } from './accounts';
+import { holdsAdAccountSql, loadActiveConnectionTx, markLoginInvalidTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
 import { exceedsCap, windowRange } from './run-times';
 import { moneyMatchesMeta } from './currency';
 import {
@@ -430,11 +430,7 @@ const audit = (tx: TenantTransaction, actor: MetaAdsActor, action: string, resou
     VALUES(${actor.accountId}::uuid,${actor.userId}::uuid,${action},${resourceId},${JSON.stringify(metadata)}::jsonb)`;
 
 /** Creating ads needs ads_management and pages_manage_ads on the grant. */
-const CREATE_SCOPES = ['ads_management', 'pages_manage_ads'] as const;
-export const missingCreateScopes = (scopes: readonly string[]) => [
-  ...missingScopes(scopes, 'manage'),
-  ...CREATE_SCOPES.filter((s) => s !== 'ads_management' && !scopes.includes(s)),
-];
+export const missingCreateScopes = (scopes: readonly string[]) => missingScopes(scopes, 'create');
 
 function requireCreator(actor: MetaAdsActor): void {
   if (!metaAdsConfig()) throw new MetaAdsError('meta_ads_not_enabled');
@@ -453,6 +449,14 @@ async function resolveAudiencesTx(tx: TenantTransaction, accountId: string, adAc
   const byId = new Map(rows.map((r) => [r.id, r.meta_audience_id]));
   if (wanted.some((w) => !byId.has(w))) throw new MetaAdsError('invalid_choice');
   return { include: include.map((i) => byId.get(i)!), exclude: exclude.map((i) => byId.get(i)!) };
+}
+
+/** The active login holding this linked ad account, with its token; refused when it is no ad account of this workspace. */
+async function adAccountLoginTx(tx: TenantTransaction, accountId: string, adAccountId: string): Promise<ActiveConnectionSecrets & { userToken: string }> {
+  const conn = await loadActiveConnectionTx(tx, accountId, { adAccountId });
+  if (!conn) throw new MetaAdsError((await loadActiveConnectionTx(tx, accountId, 'first')) ? 'invalid_choice' : 'not_connected');
+  if (!conn.userToken) throw new MetaAdsError('not_connected');
+  return { ...conn, userToken: conn.userToken };
 }
 
 /** Whether the draft's budget and cost cap mean the same to Meta (currency.ts): the ad account's currency, else the one stored with it. */
@@ -480,21 +484,32 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
   if (input.lifetimeBudgetMinor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
   if (input.sales && !adSalesGoalEnabled()) throw new MetaAdsError('invalid_request');
   if (input.sales && !(await listPixelsForAd(actor, input.adAccountId)).some((p) => p.id === input.sales!.pixelId)) throw new MetaAdsError('pixel_not_available');
-  const pageId = input.pageId ? await checkedPage(actor, input.pageId, input.kind) : null;
+  const chosenPage = input.pageId ? await checkedPage(actor, input.adAccountId, input.pageId, input.kind) : null;
   return worker(actor.accountId, async (tx) => {
-    const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
-      SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor FROM meta_ad_connections
-      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' LIMIT 1 FOR UPDATE`;
+    const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null; budget_cap_needed: boolean }[]>`
+      SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor, budget_cap_needed FROM meta_ad_connections
+      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected'
+      ORDER BY ${holdsAdAccountSql(actor.accountId, input.adAccountId)} DESC, created_at LIMIT 1 FOR UPDATE`;
     if (!conn) throw new MetaAdsError('not_connected');
     if (conn.status === 'token_invalid') throw new MetaAdsError('token_invalid');
     if (conn.status !== 'active' || !conn.page_id) throw new MetaAdsError('not_connected');
     if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
+    const limit = await spendLimitTx(tx, actor.accountId, input.adAccountId, conn);
+    if (limit.needed) throw new MetaAdsError('limit_needed');
+    // The login's first Page needs no choice; any other chosen one is used as chosen.
+    const pageId = chosenPage === conn.page_id ? null : chosenPage;
     const [account] = await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
     if (!moneyMatchesMeta(account.currency)) throw new MetaAdsError('currency_not_supported');
+    // A form works only on its own Page: refused here, before a campaign exists at Meta.
+    if (input.leadFormId && (pageId || metaAdsMultiLoginEnabled())) {
+      const [form] = await tx.$queryRaw<{ page_id: string | null }[]>`SELECT page_id FROM meta_lead_forms
+        WHERE account_id=${actor.accountId}::uuid AND form_id=${input.leadFormId}`;
+      if (form?.page_id && form.page_id !== (pageId ?? conn.page_id)) throw new MetaAdsError('invalid_choice');
+    }
     const start = new Date(input.startTime);
-    const refusal = budgetRefusal(conn.max_daily_budget_minor, {
+    const refusal = budgetRefusal(limit.cap, {
       daily_budget_minor: input.dailyBudgetMinor === null ? null : BigInt(input.dailyBudgetMinor),
       lifetime_budget_minor: input.lifetimeBudgetMinor === null ? null : BigInt(input.lifetimeBudgetMinor),
       run_times: input.runTimes, start_time: start, end_time: input.endTime ? new Date(input.endTime) : null,
@@ -711,13 +726,14 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
       const step = draft.step as Exclude<DraftStep, 'done'>;
       const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:adcreate:${draftId}:${step}`}`;
-      const conn = await loadActiveConnectionTx(tx, accountId);
-      const [limit] = await tx.$queryRaw<{ cap: bigint | null }[]>`SELECT max_daily_budget_minor AS cap FROM meta_ad_connections
+      const conn = await loadActiveConnectionTx(tx, accountId, { adAccountId: draft.ad_account_id });
+      const [login] = await tx.$queryRaw<LoginLimit[]>`SELECT id::text AS id, max_daily_budget_minor, budget_cap_needed FROM meta_ad_connections
         WHERE account_id=${accountId}::uuid AND id=${conn?.id ?? null}::uuid`;
-      return { draft, step, cap: limit?.cap ?? null, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
+      const limit = login && await spendLimitTx(tx, accountId, draft.ad_account_id, login);
+      return { draft, step, cap: limit?.cap ?? null, capNeeded: limit?.needed === true, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
     });
     if (!state) return;
-    const { draft, step, cap, intent, conn, moneyMatches } = state;
+    const { draft, step, cap, capNeeded, intent, conn, moneyMatches } = state;
     const key = `adcreate:${draftId}:${step}`;
     // 'dispatching' or 'unknown': a send may have reached Meta. 'accepted': dispatchOnce returns its result.
     const claimed = intent === 'dispatching' || intent === 'unknown';
@@ -736,10 +752,16 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
     // A draft stored before this was refused: nothing more is sent, so no ad ever runs on a wrong budget. A step Meta
     // already accepted is still recorded first.
     if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
-    // A total is accepted for its dates: sent days late (a re-check), all of it would go out in what is left of them. Also
-    // when the ad set is there already: without an ad it has spent nothing. A variant's ad set runs since its first ad.
-    if (step !== 'campaign' && !draft.variant_of && intent !== 'accepted' && draft.lifetime_budget_minor !== null) {
-      const refusal = budgetRefusal(cap, draft, Date.now(), LATE_MS);
+    // Accepted before its ad account came to a login that still needs its own daily limit: nothing more is sent.
+    if (capNeeded && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'limit_needed');
+    // The budget against the daily limit as it is now: it may be new or lower since the ad was asked for. A total is accepted
+    // for its dates: sent days late (a re-check), all of it would go out in what is left of them, so from the ad set on those
+    // count. Also when the ad set is there already: without an ad it has spent nothing. A variant's ad set runs since its
+    // first ad, and the variant shares its budget.
+    if (!draft.variant_of && intent !== 'accepted') {
+      const budget = { daily: minor(draft.daily_budget_minor), lifetime: minor(draft.lifetime_budget_minor) };
+      const refusal = step !== 'campaign' && budget.lifetime !== null ? budgetRefusal(cap, draft, Date.now(), LATE_MS)
+        : exceedsCap(minor(cap), budget, draft, draft.start_time.getTime()) ? 'over_budget_cap' : null;
       if (refusal) return settle(accountId, draftId, 'failed', refusal);
     }
     // Every earlier attempt failed before claiming a send: the last attempt never starts one.
@@ -800,9 +822,7 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
         // Rejected: nothing was made; the intent is 'failed' and a later attempt may claim it again.
         if (isMetaThrottle(error) && attempt && attempt.attempts < attempt.maxAttempts - 1) throw error;
         if (isMetaTokenInvalid(error)) {
-          await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET status='token_invalid',
-              last_error_code=${code}, updated_at=now()
-            WHERE account_id=${accountId}::uuid AND id=${conn.id}::uuid AND status='active'`);
+          await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, conn.id, conn, code));
         }
         return settle(accountId, draftId, 'failed', code);
       }
@@ -846,7 +866,7 @@ async function adminDraft(actor: MetaAdsActor, draftId: string): Promise<DraftRo
 export async function recheckAdDraft(actor: MetaAdsActor, draftId: string): Promise<AdDraftDto> {
   const draft = await adminDraft(actor, draftId);
   if (draft.status !== 'unknown' || draft.step === 'done') return draftDto(draft);
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId), actor.userId);
+  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, { adAccountId: draft.ad_account_id }), actor.userId);
   if (!conn?.userToken) throw new MetaAdsError('not_connected');
   const step = draft.step as Exclude<DraftStep, 'done'>;
   let found: string[];
@@ -902,15 +922,7 @@ export function isAdVideo(bytes: Uint8Array): boolean {
 export async function uploadVideoForAd(actor: MetaAdsActor, adAccountId: string, bytes: Uint8Array, name: string): Promise<{ id: string }> {
   requireCreator(actor);
   if (!META_ID.test(adAccountId)) throw new MetaAdsError('invalid_choice');
-  const conn = await worker(actor.accountId, async (tx) => {
-    const c = await loadActiveConnectionTx(tx, actor.accountId);
-    if (!c) return null;
-    const [linked] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM meta_ad_accounts
-      WHERE account_id=${actor.accountId}::uuid AND connection_id=${c.id}::uuid AND ad_account_id=${adAccountId}`;
-    return linked?.n ? c : 'unlinked';
-  }, actor.userId);
-  if (conn === 'unlinked') throw new MetaAdsError('invalid_choice');
-  if (!conn?.userToken) throw new MetaAdsError('not_connected');
+  const conn = await worker(actor.accountId, (tx) => adAccountLoginTx(tx, actor.accountId, adAccountId), actor.userId);
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
   try {
     return await uploadAdVideo(adAccountId, conn.userToken, bytes, name);
@@ -937,16 +949,7 @@ export async function uploadImageForAd(actor: MetaAdsActor, adAccountId: string,
   requireCreator(actor);
   if (!META_ID.test(adAccountId)) throw new MetaAdsError('invalid_choice');
   if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new MetaAdsError('invalid_request');
-  const conn = await worker(actor.accountId, async (tx) => {
-    const c = await loadActiveConnectionTx(tx, actor.accountId);
-    if (!c) return null;
-    const [linked] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM meta_ad_accounts
-      WHERE account_id=${actor.accountId}::uuid AND connection_id=${c.id}::uuid AND ad_account_id=${adAccountId}`;
-    return linked ? c : 'unlinked';
-  }, actor.userId);
-  if (conn === null || !conn) throw new MetaAdsError('not_connected');
-  if (conn === 'unlinked') throw new MetaAdsError('invalid_choice');
-  if (!conn.userToken) throw new MetaAdsError('not_connected');
+  const conn = await worker(actor.accountId, (tx) => adAccountLoginTx(tx, actor.accountId, adAccountId), actor.userId);
   try {
     return await uploadAdImage(adAccountId, conn.userToken, bytes.toString('base64'), name.replace(/[^\w.-]/g, '_').slice(0, 100) || 'image');
   } catch (error) {
@@ -960,13 +963,13 @@ export async function uploadImageForAd(actor: MetaAdsActor, adAccountId: string,
 /**
  * Meta's targeting search for the Create ad dialog (admin): interests,
  * cities/regions or languages matching `query`. A read with the stored login;
- * the token never reaches the browser.
+ * the token never reaches the browser. The login is the one of the ad account; none given: the first.
  */
-export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSearchType, query: string): Promise<TargetingOption[]> {
+export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSearchType, query: string, adAccountId: string | null = null): Promise<TargetingOption[]> {
   requireCreator(actor);
   const q = query.trim().slice(0, 100);
   if (q.length < 2) return [];
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId), actor.userId);
+  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, adAccountId ? { adAccountId } : 'first'), actor.userId);
   if (!conn?.userToken) throw new MetaAdsError('not_connected');
   try {
     return await searchTargeting(type, q, conn.userToken);
@@ -985,11 +988,7 @@ export async function searchAdTargeting(actor: MetaAdsActor, type: TargetingSear
 export async function estimateAdReach(actor: MetaAdsActor, input: AdReachInput): Promise<ReachEstimate | null> {
   requireCreator(actor);
   const { conn, audiences } = await worker(actor.accountId, async (tx) => {
-    const c = await loadActiveConnectionTx(tx, actor.accountId);
-    if (!c?.userToken) throw new MetaAdsError('not_connected');
-    const [linked] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM meta_ad_accounts
-      WHERE account_id=${actor.accountId}::uuid AND connection_id=${c.id}::uuid AND ad_account_id=${input.adAccountId}`;
-    if (!linked) throw new MetaAdsError('invalid_choice');
+    const c = await adAccountLoginTx(tx, actor.accountId, input.adAccountId);
     return {
       conn: { userToken: c.userToken },
       audiences: await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds),
@@ -1008,16 +1007,20 @@ export async function estimateAdReach(actor: MetaAdsActor, input: AdReachInput):
 // ---------------------------------------------------------------------------
 // Duplicate and A/B variant (admin)
 
-/** The connection checks every new ad needs, inside the caller's worker transaction. */
-async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string): Promise<{ id: string; max_daily_budget_minor: bigint | null }> {
-  const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
-    SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor FROM meta_ad_connections
-    WHERE account_id=${accountId}::uuid AND status<>'disconnected' LIMIT 1 FOR UPDATE`;
+/** The connection checks every new ad needs, for the login that holds its ad account, inside the caller's worker transaction. */
+async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string, adAccountId: string): Promise<{ id: string; cap: bigint | null }> {
+  const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null; budget_cap_needed: boolean; holds: boolean }[]>`
+    SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor, budget_cap_needed, ${holdsAdAccountSql(accountId, adAccountId)} AS holds FROM meta_ad_connections
+    WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at LIMIT 1 FOR UPDATE`;
   if (!conn) throw new MetaAdsError('not_connected');
   if (conn.status === 'token_invalid') throw new MetaAdsError('token_invalid');
   if (conn.status !== 'active' || !conn.page_id) throw new MetaAdsError('not_connected');
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
-  return conn;
+  // Its ad account is no longer linked: no other login makes the ad.
+  if (!conn.holds) throw new MetaAdsError('invalid_choice');
+  const limit = await spendLimitTx(tx, accountId, adAccountId, conn);
+  if (limit.needed) throw new MetaAdsError('limit_needed');
+  return { id: conn.id, cap: limit.cap };
 }
 
 const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string) =>
@@ -1034,14 +1037,14 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
   requireCreator(actor);
   if (!UUID.test(sourceId)) throw new MetaAdsError('not_found');
   return worker(actor.accountId, async (tx) => {
-    const conn = await lockCreatorConnectionTx(tx, actor.accountId);
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid`;
-    if (!source) throw new MetaAdsError('not_found');
+    if (!source) throw new MetaAdsError((await loadActiveConnectionTx(tx, actor.accountId, 'first')) ? 'not_found' : 'not_connected');
+    const conn = await lockCreatorConnectionTx(tx, actor.accountId, source.ad_account_id);
     if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     if (source.lifetime_budget_minor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
     if (source.sales_pixel_id && !adSalesGoalEnabled()) throw new MetaAdsError('invalid_request');
-    const refusal = budgetRefusal(conn.max_daily_budget_minor, source);
+    const refusal = budgetRefusal(conn.cap, source);
     if (refusal) throw new MetaAdsError(refusal);
     const name = `${source.name} (copy)`.slice(0, 200);
     const [row] = await tx.$queryRaw<DraftRow[]>`
@@ -1099,10 +1102,10 @@ export function parseAdVariantInput(body: unknown): AdVariantInput | null {
 export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInput): Promise<AdDraftDto> {
   requireCreator(actor);
   return worker(actor.accountId, async (tx) => {
-    const conn = await lockCreatorConnectionTx(tx, actor.accountId);
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid`;
-    if (!source) throw new MetaAdsError('not_found');
+    if (!source) throw new MetaAdsError((await loadActiveConnectionTx(tx, actor.accountId, 'first')) ? 'not_found' : 'not_connected');
+    const conn = await lockCreatorConnectionTx(tx, actor.accountId, source.ad_account_id);
     if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
     if (source.status !== 'created' || !source.campaign_id || !source.adset_id) throw new MetaAdsError('invalid_choice');
     if (source.format !== 'image') throw new MetaAdsError('invalid_choice');
@@ -1133,14 +1136,20 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
 // ---------------------------------------------------------------------------
 // Facebook Pages (admin)
 
-/** The Facebook Pages the connected login manages (ids and names only, never Page tokens). */
-export async function listAdPages(actor: MetaAdsActor): Promise<{ id: string; name: string | null; connected: boolean }[]> {
+/** The Facebook Pages the login of this ad account (none given: the first login) manages (ids and names only, never Page tokens).
+ * `connected`: its leads reach this workspace. `first`, only when the login has further Pages: the one an ad without a choice runs from. */
+export async function listAdPages(actor: MetaAdsActor, adAccountId: string | null = null): Promise<{ id: string; name: string | null; connected: boolean; first?: true }[]> {
   requireCreator(actor);
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId), actor.userId);
+  const { conn, further } = await worker(actor.accountId, async (tx) => {
+    const login = await loadActiveConnectionTx(tx, actor.accountId, adAccountId ? { adAccountId } : 'first');
+    return { conn: login, further: !login ? [] : (await tx.$queryRaw<{ page_id: string }[]>`SELECT page_id FROM meta_ad_pages
+      WHERE account_id=${actor.accountId}::uuid AND connection_id=${login.id}::uuid`).map((r) => r.page_id) };
+  }, actor.userId);
   if (!conn?.userToken) throw new MetaAdsError('not_connected');
   try {
     const pages = await listPages(conn.userToken);
-    return pages.map((p) => ({ id: p.id, name: p.name, connected: p.id === conn.pageId }));
+    return pages.map((p) => ({ id: p.id, name: p.name, connected: p.id === conn.pageId || further.includes(p.id),
+      ...((further.length || metaAdsMultiLoginEnabled()) && p.id === conn.pageId ? { first: true as const } : {}) }));
   } catch (error) {
     console.error('[meta-ads] page list failed', metaErrorCode(error) ?? (error instanceof Error ? error.name : 'unknown'));
     if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');
@@ -1152,14 +1161,7 @@ export async function listAdPages(actor: MetaAdsActor): Promise<{ id: string; na
 /** The pixels of a linked ad account, for a website ad aimed at sales (admin, a read at Meta). */
 export async function listPixelsForAd(actor: MetaAdsActor, adAccountId: string): Promise<AdPixel[]> {
   requireCreator(actor);
-  const token = await worker(actor.accountId, async (tx) => {
-    const c = await loadActiveConnectionTx(tx, actor.accountId);
-    if (!c?.userToken) throw new MetaAdsError('not_connected');
-    const [linked] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM meta_ad_accounts
-      WHERE account_id=${actor.accountId}::uuid AND connection_id=${c.id}::uuid AND ad_account_id=${adAccountId}`;
-    if (!linked) throw new MetaAdsError('invalid_choice');
-    return c.userToken;
-  }, actor.userId);
+  const token = await worker(actor.accountId, async (tx) => (await adAccountLoginTx(tx, actor.accountId, adAccountId)).userToken, actor.userId);
   try {
     return await listAdPixels(adAccountId, token);
   } catch (error) {
@@ -1170,13 +1172,11 @@ export async function listPixelsForAd(actor: MetaAdsActor, adAccountId: string):
   }
 }
 
-/** A Page other than the connected one: one the login manages, and only for kinds that do not need the connected Page. */
-async function checkedPage(actor: MetaAdsActor, pageId: string, kind: AdKind): Promise<string | null> {
-  const pages = await listAdPages(actor);
-  const page = pages.find((p) => p.id === pageId);
+/** The chosen Page: one the login manages now, and a connected one for the kinds that need that. */
+async function checkedPage(actor: MetaAdsActor, adAccountId: string, pageId: string, kind: AdKind): Promise<string> {
+  const page = (await listAdPages(actor, adAccountId)).find((p) => p.id === pageId);
   if (!page) throw new MetaAdsError('invalid_choice');
-  if (page.connected) return null;
-  if (CONNECTED_PAGE_KINDS.includes(kind)) throw new MetaAdsError('invalid_choice');
+  if (!page.connected && CONNECTED_PAGE_KINDS.includes(kind)) throw new MetaAdsError('invalid_choice');
   return page.id;
 }
 
@@ -1227,13 +1227,20 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
 }
 
 /**
- * Makes a Meta instant form on the connected Page. Names are unique per Page
+ * Makes a Meta instant form on a connected Page: the chosen one of the ad account's login, else its first one (no ad account: the first login). Names are unique per Page
  * here: an existing form with the name is refused, and after an unclear
  * outcome the form is looked up by name instead of being made twice.
  */
-export async function createPageLeadForm(actor: MetaAdsActor, input: LeadFormInput): Promise<{ id: string; name: string }> {
+export async function createPageLeadForm(actor: MetaAdsActor, input: LeadFormInput,
+  at: { adAccountId?: string; pageId?: string } = {}): Promise<{ id: string; name: string }> {
   requireCreator(actor);
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId), actor.userId);
+  const conn = await worker(actor.accountId, async (tx) => {
+    if (at.adAccountId) return loadActiveConnectionTx(tx, actor.accountId, { adAccountId: at.adAccountId }, at.pageId);
+    // The first login also when it has expired: the form is then refused, never made on another login's Page.
+    const [first] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM meta_ad_connections
+      WHERE account_id=${actor.accountId}::uuid AND status IN ('active','token_invalid') ORDER BY created_at, id LIMIT 1`;
+    return first ? loadActiveConnectionTx(tx, actor.accountId, { connectionId: first.id }, at.pageId) : null;
+  }, actor.userId);
   if (!conn?.pageToken || !conn.pageId) throw new MetaAdsError('not_connected');
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
   const byName = async () => (await listLeadForms(conn.pageId!, conn.pageToken!)).filter((form) => form.name === input.name);

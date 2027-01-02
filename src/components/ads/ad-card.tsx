@@ -1,12 +1,12 @@
 'use client';
 
 // One ad Khaga wrote, as people will see it: the Page, the text, the picture, headline and button. The picture is
-// made by the workspace's AI (one AI message, only when asked) or chosen from the device; both go to the ad account's
+// made by the workspace's AI (one AI message, only when asked), chosen from the device, or the photo of the product; all go to the ad account's
 // image library. "Quick edits" turns the words into fields. "Run ad" hands everything to Add ad, which asks for
 // what is missing and publishes; nothing is spent from here.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { ImageIcon, Loader2, Minus, Plus, Upload } from 'lucide-react';
+import { ImageIcon, Loader2, Minus, Plus, ShoppingBag, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { AdImageShape } from '@/lib/ai/ad-creative';
 import { isTypedAmount, stepMoneyInput } from '@/lib/format/money-input';
 import { cn } from '@/lib/utils';
-import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
+import { isAdPicture, makeAdImage, productAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
 import type { AdStart, WriterKind } from './ad-writer';
 import { useHeldPictures } from './picture-holds';
 
@@ -28,8 +28,10 @@ const ASPECT: Record<AdImageShape, string> = { square: 'aspect-square', portrait
 /** One press of − or +: a sensible daily amount in a currency of small units, a smaller one elsewhere. */
 export const budgetStep = (currency: string | null) => (currency && ['INR', 'JPY', 'KRW', 'PKR', 'BDT', 'LKR', 'NPR', 'PHP'].includes(currency) ? 100 : 5);
 
-export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency, canMakePicture, onNoPictures, onRun }: {
+export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency, photoOf, canMakePicture, onNoPictures, onRun }: {
   ad: WrittenAd; kind: WriterKind; about: string; shape: AdImageShape; pageName: string | null; adAccountId: string; currency: string | null;
+  /** The kept ad whose product has a photo of its own. */
+  photoOf?: string | null;
   canMakePicture: boolean;
   onNoPictures: () => void;
   onRun: (made: Pick<AdStart, 'primaryText' | 'headline' | 'description' | 'budget' | 'image' | 'adAccountId'>) => void;
@@ -44,7 +46,7 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
   /** With the ad account it was sent to: another account cannot use it. */
   const [picture, setPicture] = useState<{ account: string; image: UploadedImage } | null>(null);
   useHeldPictures([picture?.image]);
-  const [busy, setBusy] = useState<'make' | 'upload' | null>(null);
+  const [busy, setBusy] = useState<'make' | 'upload' | 'photo' | null>(null);
   const [editing, setEditing] = useState(false);
   const [all, setAll] = useState(false);
   const image = picture?.account === adAccountId ? picture.image : null;
@@ -63,7 +65,7 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
     if (el && !all) setCut(el.scrollHeight > el.clientHeight + 1);
   }, [words.primaryText, editing, all]);
 
-  const get = async (how: 'make' | 'upload', from: () => Promise<UploadedImage>) => {
+  const get = async (how: 'make' | 'upload' | 'photo', from: () => Promise<UploadedImage>) => {
     const account = adAccountId;
     setBusy(how);
     try {
@@ -120,6 +122,11 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2 p-4">
             <ImageIcon aria-hidden className="mb-1 size-7 text-muted-foreground" />
+            {photoOf && (
+              <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full py-1 whitespace-normal" disabled={busy !== null} onClick={() => void get('photo', () => productAdImage(adAccountId, photoOf))}>
+                {busy === 'photo' ? <Loader2 className="size-3.5 animate-spin" /> : <ShoppingBag className="size-3.5" aria-hidden />} {t('productPhoto')}
+              </Button>
+            )}
             {canMakePicture && (
               <Button type="button" variant="outline" size="sm" data-ai={busy === 'make' ? 'busy' : ''} disabled={busy !== null}
                 onClick={() => void get('make', () => makeAdImage(adAccountId, `${about}. ${words.headline}`.slice(0, 1000), shape))}>

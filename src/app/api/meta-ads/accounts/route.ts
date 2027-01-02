@@ -1,8 +1,8 @@
 // /api/meta-ads/accounts — the ad accounts the workspace reports on and manages.
 // GET (any member): { accounts } — the linked ones, primary first.
 //   ?available=1 (admin): also { available } — the ones this login can see
-//   that are not linked yet (one Meta call).
-// POST (admin, CSRF) { action: 'add' | 'remove', adAccountId }: links one
+//   that are not linked yet (one Meta call). &connectionId=<uuid>: which login, needed when the workspace has several.
+// POST (admin, CSRF) { action: 'add' | 'remove', adAccountId, connectionId? (add: which login) }: links one
 //   the login can see (re-checked with Meta; at most 10) or unlinks a
 //   secondary one and drops its synced data. 200 { accounts }.
 // 503 meta_ads_not_enabled, 400 invalid_request / invalid_choice, 403, 404,
@@ -18,7 +18,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 
 export const runtime = 'nodejs';
 
-const Body = z.object({ action: z.enum(['add', 'remove']), adAccountId: z.string().regex(/^\d{1,32}$/) }).strict();
+const Body = z.object({ action: z.enum(['add', 'remove']), adAccountId: z.string().regex(/^\d{1,32}$/), connectionId: z.string().uuid().optional() }).strict();
 
 export async function GET(request: Request) {
   try {
@@ -26,10 +26,13 @@ export async function GET(request: Request) {
     const session = await requireSession(request);
     const actor = actorOf(session);
     const accounts = await listLinkedAdAccounts(actor);
-    if (new URL(request.url).searchParams.get('available') !== '1') return NextResponse.json({ accounts }, { headers: NO_STORE });
+    const params = new URL(request.url).searchParams;
+    if (params.get('available') !== '1') return NextResponse.json({ accounts }, { headers: NO_STORE });
     const limit = await checkRateLimit(`metaAdsAccounts:${session.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
-    return NextResponse.json({ accounts, available: await listAvailableAdAccounts(actor) }, { headers: NO_STORE });
+    const connectionId = params.get('connectionId');
+    if (connectionId !== null && !z.string().uuid().safeParse(connectionId).success) return metaAdsErrorResponse('invalid_request');
+    return NextResponse.json({ accounts, available: await listAvailableAdAccounts(actor, connectionId) }, { headers: NO_STORE });
   } catch (error) {
     return metaAdsRouteError(error);
   }
@@ -47,7 +50,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return metaAdsErrorResponse('invalid_request');
     const actor = actorOf(session);
     const accounts = parsed.data.action === 'add'
-      ? await addAdAccount(actor, parsed.data.adAccountId)
+      ? await addAdAccount(actor, parsed.data.adAccountId, parsed.data.connectionId ?? null)
       : await removeAdAccount(actor, parsed.data.adAccountId);
     return NextResponse.json({ accounts }, { headers: NO_STORE });
   } catch (error) {

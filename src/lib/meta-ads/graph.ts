@@ -171,11 +171,8 @@ const notOurToken = () => new MetaApiError('Meta API error: 400', { code: 190, h
  * the query, the one exception to "tokens only in the Authorization header";
  * neither URL is ever logged.
  */
-export async function exchangeLoginToken(config: Pick<MetaAdsConfig, 'appId' | 'appSecret'>, shortToken: string): Promise<{ accessToken: string }> {
-  const appToken = `${config.appId}|${config.appSecret}`;
-  const debug = await request<{ data?: { is_valid?: unknown; app_id?: unknown; type?: unknown } }>('GET', 'debug_token', appToken,
-    { params: { input_token: shortToken } });
-  const info = debug.data;
+export async function exchangeLoginToken(config: Pick<MetaAdsConfig, 'appId' | 'appSecret'>, shortToken: string): Promise<{ accessToken: string; userId?: string | null }> {
+  const info = await debugToken(config, shortToken);
   if (info?.is_valid !== true || String(info.app_id) !== config.appId || (info.type !== undefined && info.type !== 'USER')) throw notOurToken();
   const response = await leaseFetch(url('oauth/access_token', {
     grant_type: 'fb_exchange_token', client_id: config.appId, client_secret: config.appSecret, fb_exchange_token: shortToken,
@@ -183,7 +180,16 @@ export async function exchangeLoginToken(config: Pick<MetaAdsConfig, 'appId' | '
   if (!response.ok) await failure(response);
   const data = (await response.json()) as { access_token?: unknown };
   if (typeof data.access_token !== 'string' || !data.access_token) throw new Error('Meta did not return a long-lived access token.');
-  return { accessToken: data.access_token };
+  return { accessToken: data.access_token, userId: id(info.user_id) };
+}
+
+const debugToken = async (config: Pick<MetaAdsConfig, 'appId' | 'appSecret'>, token: string) =>
+  (await request<{ data?: { is_valid?: unknown; app_id?: unknown; type?: unknown; user_id?: unknown } }>('GET', 'debug_token',
+    `${config.appId}|${config.appSecret}`, { params: { input_token: token } })).data;
+
+/** Which Facebook user a stored login token belongs to (also an expired one, when Meta still says so), or null. */
+export async function getTokenUserId(config: Pick<MetaAdsConfig, 'appId' | 'appSecret'>, token: string): Promise<string | null> {
+  return id((await debugToken(config, token))?.user_id);
 }
 
 /** Permissions the user granted (status 'granted' only). */

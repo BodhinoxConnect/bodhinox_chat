@@ -154,9 +154,9 @@ describe('graph client errors', () => {
   it('accepts the login popup token only when Meta says it is a live user token of this app, then makes it long-lived', async () => {
     const config = { appId: '1', appSecret: 's' };
     fetchMock
-      .mockResolvedValueOnce(json({ data: { is_valid: true, app_id: '1', type: 'USER' } }))
+      .mockResolvedValueOnce(json({ data: { is_valid: true, app_id: '1', type: 'USER', user_id: '77' } }))
       .mockResolvedValueOnce(json({ access_token: 'LONG' }));
-    await expect(exchangeLoginToken(config, 'SHORT')).resolves.toEqual({ accessToken: 'LONG' });
+    await expect(exchangeLoginToken(config, 'SHORT')).resolves.toEqual({ accessToken: 'LONG', userId: '77' });
     const [debugUrl, debugInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new URL(debugUrl).pathname).toMatch(/\/debug_token$/);
     expect(new URL(debugUrl).searchParams.get('input_token')).toBe('SHORT');

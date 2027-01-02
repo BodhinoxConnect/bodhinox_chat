@@ -45,6 +45,8 @@
 //   - when members were online, away or busy (backlog 315), per workspace: lines that ended more than 400 days ago, also
 //     those left open by somebody who has not been here since;
 //   - when campaigns were paused, went on or were cancelled (backlog 312), per workspace: older than 400 days;
+//   - ads Khaga wrote that are not in the list (backlog 61), per workspace: written while it was full, or never finished;
+//     after a day. Kept ones stay until an admin deletes them;
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
@@ -123,6 +125,8 @@ export const DATA_RETENTION = {
   presenceSpanDays: 400,
   /** Backlog 312: the pause history of campaigns. */
   campaignStateDays: CAMPAIGN_HISTORY_DAYS,
+  /** Backlog 61: written ads that are not in the list, as claimWritten removes them (src/lib/meta-ads/written.ts). */
+  unlistedAdDays: 1,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -185,7 +189,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiSendConfirmations: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number; messageFallbacks: number;
+  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiSendConfirmations: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number; unlistedAds: number; messageFallbacks: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -257,6 +261,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let numberCosts = 0;
   let presenceSpans = 0;
   let campaignStates = 0;
+  let unlistedAds = 0;
   let instagramPostFiles = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
@@ -412,6 +417,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     campaignStates += await step('campaign_states', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM broadcast_state_events WHERE id IN (
       SELECT id FROM broadcast_state_events WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.campaignStateDays}::int) LIMIT ${batchSize})`, db)));
+    unlistedAds += await step('unlisted_ads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM meta_ad_written WHERE id IN (
+      SELECT id FROM meta_ad_written WHERE account_id=${accountId}::uuid AND (NOT listed OR variants IS NULL)
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.unlistedAdDays}::int) LIMIT ${batchSize})`, db)));
     instagramPostFiles += await step('instagram_post_files', failed, async () => (await import('@/lib/instagram/post-media')).sweepPostMedia(accountId));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
@@ -439,7 +447,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiSendConfirmations, apiUploads, instagramPostFiles, campaignStates, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiSendConfirmations, apiUploads, instagramPostFiles, campaignStates, unlistedAds, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

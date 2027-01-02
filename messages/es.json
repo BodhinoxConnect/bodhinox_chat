@@ -9022,6 +9022,7 @@
         "meta_ads_not_enabled": "Los anuncios de Meta no están activados.",
         "not_connected": "No hay conexión de anuncios de Meta.",
         "already_connected": "Los anuncios de Meta ya están conectados. Desconecta primero.",
+        "start_again": "El inicio de sesión de Facebook cambió mientras conectabas. Empieza de nuevo.",
         "page_in_use": "Esta página está conectada a otro espacio de trabajo.",
         "token_invalid": "El acceso a Meta caducó. Vuelve a conectar.",
         "invalid_choice": "Elige una cuenta publicitaria y una página de la lista.",
@@ -9043,7 +9044,36 @@
       "lastError": "Último código de error de Meta: {code}",
       "reconnect": "Volver a conectar",
       "reconnectConfirm": "¿Volver a conectar con Facebook?",
-      "reconnectBody": "Inicia sesión otra vez y permite todo lo que pida Facebook. Después vuelve a elegir la cuenta publicitaria y la página, y activa de nuevo Conversiones si lo usas. Se conservan los resultados y clientes potenciales. El límite de presupuesto diario se conserva solo si vuelves a elegir la misma cuenta publicitaria. Para otra cuenta, define un límite nuevo en Campañas."
+      "reconnectBody": "Inicia sesión otra vez y permite todo lo que pida Facebook. Después vuelve a elegir la cuenta publicitaria y la página, y activa de nuevo Conversiones si lo usas. Se conservan los resultados y clientes potenciales. El límite de presupuesto diario se conserva solo si vuelves a elegir la misma cuenta publicitaria. Para otra cuenta, define un límite nuevo en Campañas.",
+      "logins": {
+        "title": "Inicios de sesión de Facebook",
+        "description": "Cada inicio de sesión de Facebook trae sus propias cuentas publicitarias y páginas, y cuenta como una integración de tu plan.",
+        "connectAnother": "Conectar otro inicio de sesión",
+        "newLogin": "Nuevo inicio de sesión de Facebook",
+        "expired": "Acceso caducado",
+        "reconnectBody": "Inicia sesión con la misma cuenta de Facebook y permite todo lo que pida. Las cuentas publicitarias, las páginas y los ajustes de este inicio de sesión no cambian.",
+        "otherRenewed": "Esta cuenta de Facebook ya estaba conectada aquí. Se renovó su inicio de sesión.",
+        "otherNew": "Esta es otra cuenta de Facebook. Elige su cuenta publicitaria y su página, o desconéctala. El inicio de sesión anterior no ha cambiado.",
+        "disconnectConfirm": "¿Desconectar {name}?",
+        "disconnectBody": "Aquí se detienen los nuevos clientes potenciales de sus páginas, los resultados de sus cuentas publicitarias y las conversiones. También dejan de funcionar la creación y los cambios de sus anuncios, las reglas y las actualizaciones de audiencias. Los anuncios siguen activos en Meta. El límite diario solo vuelve si conectas de nuevo con la misma cuenta publicitaria principal. Los límites de sus otras cuentas publicitarias se eliminan. Se conservan los resultados y clientes potenciales guardados, y los demás inicios de sesión siguen funcionando.",
+        "disconnected": "Inicio de sesión de Facebook desconectado",
+        "pages": "Páginas",
+        "pagesDescription": "Los clientes potenciales de estas páginas llegan a este espacio de trabajo. El código de país se usa para los teléfonos que no lo llevan. Sin él, ese cliente potencial no crea un contacto.",
+        "addPage": "Añadir una página",
+        "noMorePages": "Este inicio de sesión de Facebook no gestiona otras páginas.",
+        "firstPage": "Solo se quita con el inicio de sesión",
+        "countryCode": "Código de país para números que no lo llevan",
+        "late": "Los nuevos clientes potenciales de esta página llegan tarde, más o menos cada hora. Vuelve a conectar para intentarlo otra vez.",
+        "removePageBody": "Los nuevos clientes potenciales de esta página ya no llegarán a Bodhinox. Los guardados se conservan.",
+        "pagesSaved": "Páginas guardadas",
+        "errors": {
+          "taken": "Otro inicio de sesión o espacio de trabajo ya lo usa. Elige otro.",
+          "lost": "Esta cuenta de Facebook ya no tiene la cuenta publicitaria o la página de su inicio de sesión. No se cambió nada.",
+          "unknown": "Meta no aceptó este inicio de sesión. Inténtalo otra vez. Si alguno de la lista ha caducado, desconéctalo primero y vuelve a conectarlo.",
+          "tooManyPages": "Este inicio de sesión ya tiene el máximo de páginas.",
+          "plan": "Tu plan no permite otro más. Mejora tu plan o desconecta algo primero."
+        }
+      }
     },
     "zoom": {
       "title": "Reuniones de Zoom",
@@ -12627,6 +12657,7 @@
       "notEnabled": "Los anuncios de Meta no están activados",
       "notConnected": "No hay conexión de anuncios de Meta",
       "alreadyConnected": "Los anuncios de Meta ya están conectados",
+      "startAgain": "El inicio de sesión de Facebook cambió mientras conectabas. Empieza de nuevo.",
       "pageInUse": "Esta página está conectada a otro espacio de trabajo",
       "tokenInvalid": "El acceso a Meta caducó; vuelve a conectar",
       "rateLimited": "Demasiadas solicitudes",
@@ -12643,6 +12674,7 @@
       "manageNotEnabled": "Cambiar anuncios desde Bodhinox aún no está activado.",
       "changePending": "Ya hay un cambio en camino a Meta. Espera a que termine.",
       "overBudgetCap": "Eso gastaría por día más de lo que permite el tope de presupuesto diario de tu espacio de trabajo.",
+      "limitNeeded": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda.",
       "endDatePassed": "La fecha de fin ya pasó o falta menos de un día. Empieza un anuncio nuevo a partir de este y elige otra fecha de fin.",
       "noScheduledTime": "Ninguno de los días elegidos cae entre el inicio y el fin.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
@@ -24681,7 +24713,14 @@
       "linkClicks30": "Clics en el enlace (30 días)",
       "purchases30": "Compras (30 días)",
       "refreshing": "Actualizando…",
-      "refreshNothing": "Aún no hay nada nuevo de Meta. Inténtalo de nuevo en unos minutos."
+      "refreshNothing": "Aún no hay nada nuevo de Meta. Inténtalo de nuevo en unos minutos.",
+      "setCapIn": "Límite de presupuesto en {currency}",
+      "limitNeededIn": "Las cuentas publicitarias en {currency} aún no tienen su propio límite de presupuesto diario. Hasta que lo definas, allí no se inicia nada nuevo ni se sube ningún presupuesto.",
+      "stopped": {
+        "limit": "No enviado: la cuenta publicitaria aún necesita un límite de presupuesto diario en su propia moneda.",
+        "other": "No enviado a Meta: la conexión, un permiso o un ajuste cambió entretanto. Inténtalo de nuevo.",
+        "over": "No enviado: el presupuesto supera el límite diario de tu espacio de trabajo."
+      }
     },
     "openAdsManager": "Abrir el Administrador de anuncios de Meta",
     "createAd": "Añadir anuncio",
@@ -24861,7 +24900,9 @@
         "meta_error": "Meta no lo aceptó. Inténtalo de nuevo en un momento.",
         "generic": "Algo salió mal. Inténtalo de nuevo.",
         "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
-        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
+        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel.",
+        "limit_needed": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda. Defínelo en Campañas, en el menú de los tres puntos.",
+        "photo_unusable": "Este producto no tiene una foto que sirva para un anuncio. Elige una imagen."
       },
       "ctas": {
         "SIGN_UP": "Registrarte",
@@ -24967,7 +25008,9 @@
           "invalid_key": "El proveedor de IA rechazó la clave.",
           "manage_not_enabled": "La gestión de anuncios no está activada.",
           "member_limit": "Has usado tu propio límite de IA de este mes. Un administrador de tu espacio de trabajo puede aumentarlo.",
-          "generic": "No funcionó. Inténtalo de nuevo."
+          "generic": "No funcionó. Inténtalo de nuevo.",
+          "page_unreadable": "No se pudo leer esta página. Comprueba la dirección o describe lo que quieres anunciar.",
+          "change_pending": "Estos anuncios aún se están escribiendo. Inténtalo de nuevo en un momento."
         },
         "shape": "Forma de la imagen",
         "shapes": {
@@ -25055,7 +25098,9 @@
         "notPurchase": "Los informes de Bodhinox cuentan compras, no este evento. Una regla automática sobre el coste por resultado solo te avisa de este anuncio y nunca lo pausa.",
         "none": "Esta cuenta publicitaria no tiene ningún píxel de Meta, así que Meta no puede ver las ventas de tu sitio web. Elige Visitas o añade primero un píxel en el Administrador de eventos de Meta.",
         "quiet": "Este píxel no ha recibido eventos en los últimos 7 días, así que Meta quizá no encuentre compradores. Revísalo en el Administrador de eventos de Meta o elige Visitas."
-      }
+      },
+      "formOtherPage": "El formulario elegido pertenece a otra página. Elige esa página u otro formulario.",
+      "firstPageLost": "La página con la que se conectó este inicio de sesión ya no está disponible en Meta. Vuelve a conectarlo en los ajustes de anuncios o usa otra página conectada."
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -25113,7 +25158,8 @@
         "instagram_not_linked": "No hay una cuenta de Instagram vinculada a la página",
         "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
         "other": "No se pudo crear este anuncio",
-        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
+        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel.",
+        "limit_needed": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda. Defínelo en Campañas, en el menú de los tres puntos."
       }
     },
     "accounts": {
@@ -25231,7 +25277,8 @@
       "removeBody": "Bodhinox deja de actualizarlo. El público sigue en tu cuenta publicitaria de Meta.",
       "removeAction": "Quitar",
       "needsAttention": "Requiere tu atención",
-      "others": "Tus otros públicos"
+      "others": "Tus otros públicos",
+      "firstPageOnly": "Esto usa la primera página del inicio de sesión de Facebook de la cuenta publicitaria."
     },
     "variant": {
       "title": "Añadir variante A/B",
@@ -25410,7 +25457,9 @@
         "createHint": "Empieza a recibir chats y clientes potenciales de Facebook e Instagram.",
         "expired": "El acceso a Facebook caducó. Los resultados y clientes potenciales ya no se actualizan.",
         "noAccounts": "Esta cuenta de Facebook aún no tiene cuenta publicitaria. Crea una en la configuración del negocio de Meta y actualiza la lista.",
-        "noPages": "Esta cuenta de Facebook aún no administra ninguna página. Crea una en Facebook y actualiza la lista."
+        "noPages": "Esta cuenta de Facebook aún no administra ninguna página. Crea una en Facebook y actualiza la lista.",
+        "loginsHint": "Todos los inicios de sesión están en la lista de abajo. Conéctalos, vuelve a conectarlos o desconéctalos allí.",
+        "perAdHint": "Lo eliges en cada anuncio. Cambia lo que está conectado en la lista de abajo."
       }
     },
     "loading": "Cargando",
@@ -25705,7 +25754,27 @@
       "edit": "Edición rápida",
       "editDone": "Listo",
       "run": "Publicar",
-      "inAccount": "Las imágenes y los anuncios van a {account}."
+      "inAccount": "Las imágenes y los anuncios van a {account}.",
+      "written": {
+        "title": "Anuncios escritos antes",
+        "untitled": "De una página web",
+        "open": "Abrir",
+        "openLabel": "Abrir los anuncios de {about}",
+        "deleteLabel": "Eliminar los anuncios de {about}",
+        "deleteTitle": "¿Eliminar estos anuncios?",
+        "deleteBody": "Se eliminan los textos escritos para {about}. Los anuncios que ya creaste con ellos se conservan.",
+        "delete": "Eliminar",
+        "showAll": "Mostrar los {count}",
+        "loadFailed": "No se pudieron cargar los anuncios escritos antes.",
+        "gone": "Estos anuncios se eliminaron mientras tanto.",
+        "notKept": "No se pudieron guardar estos anuncios. Copia lo que necesites antes de salir de esta página.",
+        "full": "La lista está llena ({max}), así que estos anuncios no se guardan. Elimina algunos para guardar otros nuevos."
+      },
+      "pageLink": "Escribir a partir de una página web",
+      "pageLabel": "Página web de la que partir",
+      "pageHelp": "Khaga lee el texto público de esta página. Comprueba lo que ha tomado de ella.",
+      "pageRemove": "Quitar la página web",
+      "productPhoto": "Usar la foto del producto"
     },
     "chatLeads": {
       "sourceLabel": "De dónde vinieron los contactos",

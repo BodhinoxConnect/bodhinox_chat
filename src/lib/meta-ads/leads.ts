@@ -22,12 +22,12 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { csvCell, MAX_EXPORT_ROWS } from '@/lib/audience/export';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
-import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
+import { impossibleNumber, normalizePhone, parseImportPhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { metaAdsConfig, missingScopes } from './config';
+import { metaAdsConfig, metaAdsMultiLoginEnabled, missingScopes } from './config';
 import { LEADS_SYNC_JOB } from './schedule';
-import { loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
+import { forEachActiveConnection, loadActiveConnectionTx, markLoginInvalidTx, type ActiveConnectionSecrets } from './connection';
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
 import { adLeadFollowupEnabled } from './lead-followup-flag';
 import { queueLeadFollowupTx } from './lead-followup-queue';
@@ -136,7 +136,7 @@ export async function handlePageWebhookJob(payload: unknown): Promise<void> {
   let unknownPages = 0;
   for (const change of parseLeadgenChanges(payload)) {
     const owner = await prisma.$queryRaw<{ account_id: string; connection_id: string }[]>`
-      SELECT account_id::text AS account_id, connection_id::text AS connection_id FROM crm_resolve_page_account(${change.pageId})`;
+      SELECT account_id::text AS account_id, connection_id::text AS connection_id FROM crm_resolve_lead_page(${change.pageId})`;
     if (!owner[0]) {
       // A Page no workspace holds (disconnected, or never connected): dropped, not retried.
       unknownPages++;
@@ -185,17 +185,31 @@ const answer = (fields: MetaLeadField[], ...names: string[]): string | null => {
   return null;
 };
 
-/** Phone, name and email answers from Meta's standard lead form keys. */
-export function leadIdentity(fields: MetaLeadField[]): { phone: string | null; name: string | null; email: string | null } {
+/**
+ * Phone, name and email answers from Meta's standard lead form keys. A number without a country code counts only with the
+ * `countryCode` an admin chose for the lead's Page; its country is never guessed. One that cannot be a number of that country
+ * (it already begins with another country's code, say) is read as without a choice.
+ */
+export function leadIdentity(fields: MetaLeadField[], countryCode: string | null = null): { phone: string | null; name: string | null; email: string | null } {
   const phoneRaw = answer(fields, 'phone_number', 'phone', 'mobile_number', 'whatsapp_number')
     ?? fields.find((f) => /phone|mobile|whatsapp/i.test(f.name))?.values[0] ?? null;
-  const phone = parseInternationalPhone(phoneRaw);
+  const national = countryCode ? parseImportPhone(phoneRaw, countryCode) : null;
+  const phone = national && !impossibleNumber(national) ? national : parseInternationalPhone(phoneRaw);
   const full = answer(fields, 'full_name', 'name');
   const parts = [answer(fields, 'first_name'), answer(fields, 'last_name')].filter(Boolean).join(' ').trim();
   const name = (full ?? (parts || null))?.slice(0, 200) ?? null;
   const emailRaw = answer(fields, 'email', 'work_email');
   const email = emailRaw && /^[^\s@]{1,64}@[^\s@]{1,255}$/.test(emailRaw) ? emailRaw : null;
   return { phone, name, email };
+}
+
+/** The country chosen for numbers without one in the leads of this Page of this login, or null. */
+async function leadCountryTx(tx: TenantTransaction, accountId: string, connectionId: string, pageId: string): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ code: string | null }[]>`
+    SELECT lead_country_code AS code FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND page_id=${pageId}
+    UNION ALL
+    SELECT lead_country_code FROM meta_ad_pages WHERE account_id=${accountId}::uuid AND connection_id=${connectionId}::uuid AND page_id=${pageId}`;
+  return row?.code ?? null;
 }
 
 type ContactMatch = { id: string; phone: string };
@@ -246,7 +260,9 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
     SELECT status FROM meta_leads WHERE account_id=${accountId}::uuid AND leadgen_id=${lead.id} FOR UPDATE`;
   if (current[0] && FINAL_STATUSES.includes(current[0].status)) return;
   const fields = boundFieldData(lead.fieldData);
-  const contactId = await matchLeadContactTx(tx, accountId, leadIdentity(fields));
+  let identity = leadIdentity(fields);
+  if (!identity.phone && pageId) identity = leadIdentity(fields, await leadCountryTx(tx, accountId, connectionId, pageId));
+  const contactId = await matchLeadContactTx(tx, accountId, identity);
   const createdAt = leadTime(lead.createdTime);
   // A row comes back only for the one call that makes the lead 'fetched', so a repeat queues and announces nothing.
   const [stored] = await tx.$queryRaw<{ id: string; form_id: string | null; lead_created_at: Date | null }[]>`
@@ -268,11 +284,36 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
   if (isNew) await notifyNewAdLead(tx, accountId, { leadgenId: lead.id, adName: lead.adName });
 }
 
+/** Records Meta's error on a further Page alone: its login and the other Pages work on. Not when its token was renewed meanwhile. */
+const notePageError = (accountId: string, { furtherPage, pageTokenEnc }: ActiveConnectionSecrets, error: unknown) => withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+  UPDATE meta_ad_pages SET last_error_code=${metaErrorCode(error)} WHERE account_id=${accountId}::uuid AND id=${furtherPage}::uuid AND page_token_enc=${pageTokenEnc}`, getWorkerPrisma());
+
 /** Records a revoked or expired token so the settings card asks for a reconnect. */
-async function markTokenInvalid(accountId: string, connectionId: string, error: unknown): Promise<void> {
-  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-    UPDATE meta_ad_connections SET status='token_invalid', last_error_code=${metaErrorCode(error)}, updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active'`, getWorkerPrisma());
+async function markTokenInvalid(accountId: string, connection: ActiveConnectionSecrets, error: unknown): Promise<void> {
+  if (connection.furtherPage) {
+    await notePageError(accountId, connection, error);
+    return;
+  }
+  await withTenant({ accountId, role: 'owner' }, (tx) => markLoginInvalidTx(tx, accountId, connection.id, { pageTokenEnc: connection.pageTokenEnc },
+    metaErrorCode(error)), getWorkerPrisma());
+}
+
+/**
+ * Meta refused this one form for good (gone, or not one it lets us read). Not a passing fault (codes 1, 2, 341 and 368, too many
+ * calls, an outage), an expired token, or a permission somebody can give back (codes 10 and 200 to 299, for all forms of the Page).
+ */
+function refusesForm(error: unknown): boolean {
+  if (!(error instanceof MetaApiError) || error.httpStatus >= 500 || isMetaThrottle(error) || isMetaTokenInvalid(error)) return false;
+  const { code } = error; // none: not an answer of the Graph API itself
+  return code !== null && ![1, 2, 10, 341, 368].includes(code) && !(code >= 200 && code <= 299);
+}
+
+/** Keeps the code of a refusal at the Page or login it came from. */
+async function noteRefusal(accountId: string, connection: ActiveConnectionSecrets, error: unknown): Promise<void> {
+  if (connection.furtherPage) await notePageError(accountId, connection, error);
+  else await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+    UPDATE meta_ad_connections SET last_error_code=${metaErrorCode(error)}, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid`, getWorkerPrisma());
 }
 
 const leadsReady = (connection: ActiveConnectionSecrets | null): connection is ActiveConnectionSecrets & { pageToken: string } =>
@@ -290,9 +331,9 @@ export async function handleLeadgenFetchJob(accountId: string, payload: Record<s
     const lead = await tx.$queryRaw<{ status: string; connection_id: string; page_id: string | null }[]>`
       SELECT status, connection_id::text AS connection_id, page_id FROM meta_leads
       WHERE account_id=${accountId}::uuid AND leadgen_id=${leadgenId}`;
-    return { lead: lead[0] ?? null, connection: await loadActiveConnectionTx(tx, accountId) };
+    return { lead: lead[0] ?? null, connection: lead[0] ? await loadActiveConnectionTx(tx, accountId, { connectionId: lead[0].connection_id }, lead[0].page_id) : null };
   }, worker);
-  // Erased, already fetched, or the workspace disconnected: nothing to fetch.
+  // Erased, already fetched, or its login or Page is disconnected: nothing to fetch.
   if (!state.lead || FINAL_STATUSES.includes(state.lead.status)) return;
   const connection = state.connection;
   if (!leadsReady(connection) || connection.id !== state.lead.connection_id) return;
@@ -303,7 +344,7 @@ export async function handleLeadgenFetchJob(accountId: string, payload: Record<s
   } catch (error) {
     if (isMetaThrottle(error)) throw error; // retried later
     if (!(error instanceof MetaApiError) || (error.httpStatus ?? 0) >= 500) throw error; // network or Meta outage: a GET, safe to retry
-    if (isMetaTokenInvalid(error)) await markTokenInvalid(accountId, connection.id, error);
+    if (isMetaTokenInvalid(error)) await markTokenInvalid(accountId, connection, error);
     const code = (metaErrorCode(error) ?? `http_${error.httpStatus ?? 'error'}`).slice(0, 64);
     await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
       UPDATE meta_leads SET status='failed', fetch_error_code=${code}
@@ -315,31 +356,64 @@ export async function handleLeadgenFetchJob(accountId: string, payload: Record<s
     (tx) => storeFetchedLeadTx(tx, accountId, connection.id, state.lead!.page_id ?? connection.pageId, lead), worker);
 }
 
-interface SyncResume { connectionId: string; since: number; formId: string; after: string | null }
+interface SyncResume { connectionId: string; since: number; formId: string; after: string | null; /** Only for a further Page of the login. */ pageId?: string; /** When its scheduled run began; missing in a job queued by code from before. */ until?: number }
 
 /** A continuation payload, or null for a scheduled run ({}). Anything else is rejected. */
 export function parseSyncResume(payload: Record<string, unknown>): SyncResume | null {
   if (!payload || Object.keys(payload).length === 0) return null;
-  const { connectionId, since, formId, after } = payload;
+  const { connectionId, since, formId, after, pageId, until } = payload;
   if (typeof connectionId !== 'string' || !UUID.test(connectionId)
     || typeof since !== 'number' || !Number.isSafeInteger(since) || since <= 0
     || typeof formId !== 'string' || !META_ID.test(formId)
+    || !(pageId === undefined || (typeof pageId === 'string' && META_ID.test(pageId)))
+    || !(until === undefined || (typeof until === 'number' && Number.isSafeInteger(until) && until > 0))
     || !(after === null || (typeof after === 'string' && GRAPH_CURSOR.test(after)))) throw new Error('Invalid job payload');
-  return { connectionId, since, formId, after };
+  return { connectionId, since, formId, after, ...(pageId === undefined ? {} : { pageId }), ...(until === undefined ? {} : { until }) };
 }
 
 /**
  * meta.leads_sync: backfills leads per open form since the last sync (missed
- * webhooks). A scheduled run ({} payload) starts at the first form and moves
- * leads_synced_at forward; when it stops at a bound it queues a continuation
- * (connection, the same since, the form and Graph cursor to resume at) in the
- * same transaction, and continuations chain until every form is read.
+ * webhooks). A scheduled run ({} payload) starts at the first form; when it stops
+ * at a bound it queues a continuation (connection, the same since, the form and
+ * Graph cursor to resume at) in the same transaction, and continuations chain
+ * until every form is read. leads_synced_at moves only when a Page is read to its
+ * end, to when its scheduled run began: a continuation that ends early (the login
+ * expired, or code from before that knows no further Pages) leaves it, and the
+ * next scheduled run of the same login starts from before it again (a login that
+ * was disconnected and connected anew is another one: SYNC_FIRST_LOOKBACK_MS).
+ * A form Meta refuses for good (refusesForm) is stepped over, its code kept, and
+ * does not hold the window; only when a scheduled run could read no form at all
+ * does its window stay.
  */
 export async function handleLeadsSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!metaAdsConfig()) return;
   const resume = parseSyncResume(payload);
+  // A continuation reads on with the login and Page it began with; a scheduled run takes every Page of every login.
+  if (!resume) return forEachActiveConnection(accountId, (connection) => syncLoginLeads(accountId, connection));
+  const connection = await withTenant({ accountId, role: 'owner' },
+    (tx) => loadActiveConnectionTx(tx, accountId, { connectionId: resume.connectionId }, resume.pageId), getWorkerPrisma());
+  await syncConnectionLeads(accountId, connection, resume);
+}
+
+/** The login's first Page, then its further ones, each with its own token. One that fails does not stop the others. */
+async function syncLoginLeads(accountId: string, login: ActiveConnectionSecrets): Promise<void> {
+  const worker = <T>(read: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, read, getWorkerPrisma());
+  const failures: unknown[] = [];
+  await syncConnectionLeads(accountId, login, null).catch((error) => { failures.push(error); });
+  const further = await worker((tx) => tx.$queryRaw<{ page_id: string }[]>`SELECT page_id FROM meta_ad_pages
+    WHERE account_id=${accountId}::uuid AND connection_id=${login.id}::uuid ORDER BY added_at, id`);
+  for (const { page_id: pageId } of further) {
+    try {
+      await syncConnectionLeads(accountId, await worker((tx) => loadActiveConnectionTx(tx, accountId, { connectionId: login.id }, pageId)), null);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw failures[0];
+}
+
+async function syncConnectionLeads(accountId: string, connection: ActiveConnectionSecrets | null, resume: SyncResume | null): Promise<void> {
   const worker = getWorkerPrisma();
-  const connection = await withTenant({ accountId, role: 'owner' }, (tx) => loadActiveConnectionTx(tx, accountId), worker);
   if (!leadsReady(connection) || !connection.pageId) return;
   if (resume && resume.connectionId !== connection.id) return; // reconnected since: the new connection syncs itself
   const startedAt = new Date();
@@ -348,6 +422,7 @@ export async function handleLeadsSyncJob(accountId: string, payload: Record<stri
     : startedAt.getTime() - SYNC_FIRST_LOOKBACK_MS) / 1000);
 
   let next: { formId: string; after: string | null } | null = null;
+  let read = 0, refused = 0;
   try {
     const forms = await listLeadForms(connection.pageId, connection.pageToken);
     const open = forms.filter((form) => !CLOSED_FORM.has((form.status ?? '').toUpperCase()));
@@ -358,24 +433,36 @@ export async function handleLeadsSyncJob(accountId: string, payload: Record<stri
       await withTenant({ accountId, role: 'owner' }, async (tx) => {
         for (const form of forms.slice(0, SYNC_MAX_FORMS * 4)) {
           const questions = JSON.stringify(form.questions).length <= MAX_QUESTIONS_CHARS ? form.questions : [];
-          await tx.$executeRaw`INSERT INTO meta_lead_forms(account_id,connection_id,form_id,name,status,questions,synced_at)
-            VALUES(${accountId}::uuid,${connection.id}::uuid,${form.id},${form.name},${form.status},${JSON.stringify(questions)}::jsonb,now())
-            ON CONFLICT(account_id,form_id) DO UPDATE SET connection_id=EXCLUDED.connection_id, name=EXCLUDED.name,
+          await tx.$executeRaw`INSERT INTO meta_lead_forms(account_id,connection_id,page_id,form_id,name,status,questions,synced_at)
+            VALUES(${accountId}::uuid,${connection.id}::uuid,${connection.pageId},${form.id},${form.name},${form.status},${JSON.stringify(questions)}::jsonb,now())
+            ON CONFLICT(account_id,form_id) DO UPDATE SET connection_id=EXCLUDED.connection_id, page_id=EXCLUDED.page_id, name=EXCLUDED.name,
               status=EXCLUDED.status, questions=EXCLUDED.questions, synced_at=now()`;
         }
       }, worker);
     for (const [index, form] of batch.entries()) {
       let after: string | undefined = index === 0 && resume?.after ? resume.after : undefined;
       let more = false;
-      for (let page = 0; page < SYNC_MAX_PAGES; page++) {
-        const result = await listFormLeads(form.id, connection.pageToken, { since, after });
-        if (result.leads.length)
-          await withTenant({ accountId, role: 'owner' }, async (tx) => {
-            for (const lead of result.leads) await storeFetchedLeadTx(tx, accountId, connection.id, connection.pageId, lead);
-          }, worker);
-        more = !!result.nextCursor && GRAPH_CURSOR.test(result.nextCursor);
-        if (!more) break;
-        after = result.nextCursor!;
+      try {
+        for (let page = 0; page < SYNC_MAX_PAGES; page++) {
+          const result = await listFormLeads(form.id, connection.pageToken, { since, after }).catch((error) => {
+            // It may be the cursor that is no longer good: the form from its start, before it counts as refused.
+            if (!after || !refusesForm(error)) throw error;
+            return listFormLeads(form.id, connection.pageToken, { since });
+          });
+          if (result.leads.length)
+            await withTenant({ accountId, role: 'owner' }, async (tx) => {
+              for (const lead of result.leads) await storeFetchedLeadTx(tx, accountId, connection.id, connection.pageId, lead);
+            }, worker);
+          more = !!result.nextCursor && GRAPH_CURSOR.test(result.nextCursor);
+          if (!more) break;
+          after = result.nextCursor!;
+        }
+        read++;
+      } catch (error) {
+        if (!refusesForm(error)) throw error;
+        refused++;
+        await noteRefusal(accountId, connection, error);
+        continue;
       }
       if (more && after) {
         next = { formId: form.id, after };
@@ -385,30 +472,36 @@ export async function handleLeadsSyncJob(accountId: string, payload: Record<stri
     if (!next && open.length > start + batch.length) next = { formId: open[start + batch.length].id, after: null };
   } catch (error) {
     if (isMetaTokenInvalid(error)) {
-      await markTokenInvalid(accountId, connection.id, error);
+      await markTokenInvalid(accountId, connection, error);
       return;
     }
     if (error instanceof MetaApiError && !isMetaThrottle(error) && (error.httpStatus ?? 0) < 500) {
       // A permanent rejection: record the code, keep the cursor, and wait for the next scheduled run.
-      await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-        UPDATE meta_ad_connections SET last_error_code=${metaErrorCode(error)}, updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid`, worker);
+      await noteRefusal(accountId, connection, error);
       return;
     }
     throw error;
   }
-  const continuation = next;
+  // A continuation from code before has no `until`: that code moved the window already, so neither it nor what it queues does.
+  // Nor does a scheduled run to which Meta refused every form it tried: that is hardly the forms, and nothing was read.
+  const continuation = next, until = resume ? resume.until : refused && !read ? undefined : startedAt.getTime();
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (continuation) {
-      const body = JSON.stringify({ connectionId: connection.id, since, formId: continuation.formId, after: continuation.after });
+      const body = JSON.stringify({ connectionId: connection.id, since, formId: continuation.formId, after: continuation.after, until,
+        ...(connection.furtherPage ? { pageId: connection.pageId } : {}) });
       const key = `meta-leads-more:${accountId}:${createHash('sha256').update(body).digest('hex').slice(0, 40)}`;
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
         VALUES(${LEADS_SYNC_JOB},${accountId}::uuid,${body}::jsonb,${key},3) ON CONFLICT(dedupe_key) DO NOTHING`;
     }
-    // Only a scheduled run moves the window; a queued continuation covers the rest of it.
-    if (!resume)
-      await tx.$executeRaw`
-        UPDATE meta_ad_connections SET leads_synced_at=${startedAt}, updated_at=now()
+    // A scheduled run without a refusal clears the code of an earlier one; what a continuation steps over stays until the next.
+    if (connection.furtherPage && !resume && !refused) await tx.$executeRaw`UPDATE meta_ad_pages SET last_error_code=NULL
+        WHERE account_id=${accountId}::uuid AND id=${connection.furtherPage}::uuid AND last_error_code IS NOT NULL`;
+    // The window moves once the Page is read to its end.
+    if (continuation || until === undefined) return;
+    if (connection.furtherPage) await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz)
+        WHERE account_id=${accountId}::uuid AND id=${connection.furtherPage}::uuid`;
+    else await tx.$executeRaw`
+        UPDATE meta_ad_connections SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid AND status='active'`;
   }, worker);
 }
@@ -599,12 +692,13 @@ export async function listLeadsByAd(ctx: TenantContext, filter: LeadsFilter): Pr
   });
 }
 
-/** Lead forms for the filter: synced forms plus any form id seen on a lead. */
-export async function listLeadFormOptions(ctx: TenantContext): Promise<{ id: string; name: string | null }[]> {
-  return withTenant(ctx, (tx) => tx.$queryRaw<{ id: string; name: string | null }[]>`
-    SELECT form_id AS id, name FROM meta_lead_forms WHERE account_id=${ctx.accountId}::uuid
+/** Lead forms for the filter: synced forms plus any form id seen on a lead. With their Page (null = not synced since) while several logins are on. */
+export async function listLeadFormOptions(ctx: TenantContext): Promise<{ id: string; name: string | null; pageId?: string | null }[]> {
+  const page = (sql: string) => (metaAdsMultiLoginEnabled() ? Prisma.raw(`, ${sql} AS "pageId"`) : Prisma.empty);
+  return withTenant(ctx, (tx) => tx.$queryRaw<{ id: string; name: string | null; pageId?: string | null }[]>`
+    SELECT form_id AS id, name${page('page_id')} FROM meta_lead_forms WHERE account_id=${ctx.accountId}::uuid
     UNION
-    SELECT DISTINCT l.form_id AS id, NULL::text AS name FROM meta_leads l
+    SELECT DISTINCT l.form_id AS id, NULL::text AS name${page('NULL::text')} FROM meta_leads l
     WHERE l.account_id=${ctx.accountId}::uuid AND l.form_id IS NOT NULL AND l.status<>'erased'
       AND NOT EXISTS(SELECT 1 FROM meta_lead_forms f WHERE f.account_id=l.account_id AND f.form_id=l.form_id)
     ORDER BY name NULLS LAST, id LIMIT 500`);

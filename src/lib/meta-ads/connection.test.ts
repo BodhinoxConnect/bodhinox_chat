@@ -99,8 +99,9 @@ describe('startConnection', () => {
     const dto = await startConnection(admin, ' the-code ');
     expect(graph.exchangeLoginToken).toHaveBeenCalledWith(expect.anything(), 'the-code');
     const insert = h.queries.find((q) => /INSERT INTO meta_ad_connections/.test(q.sql))!;
-    expect(insert.sql).toMatch(/ON CONFLICT \(account_id\) WHERE status <> 'disconnected' DO UPDATE/);
-    expect(insert.sql).toMatch(/WHERE meta_ad_connections\.status='pending'/);
+    // It must also work once meta_ad_connections_one_live is gone (backlog 62): the lock keeps it to one.
+    expect(insert.sql).not.toMatch(/ON CONFLICT/);
+    expect(ran(/pg_advisory_xact_lock/)).toBe(true);
     expect(insert.values).toContain('enc:user-token');
     expect(insert.values).not.toContain('user-token');
     expect(h.tenants.every((t) => (t as { worker: boolean }).worker)).toBe(true);
@@ -127,7 +128,7 @@ describe('startConnection', () => {
     // Nothing live at first read, a pending row by the insert: refreshing it takes no slot.
     h.room.mockClear(); reads = 0;
     h.answer = (sql) => {
-      if (/INSERT INTO meta_ad_connections/.test(sql)) return [row({ status: 'pending', ad_account_id: null })];
+      if (/UPDATE meta_ad_connections/.test(sql)) return [row({ status: 'pending', ad_account_id: null })];
       if (/SELECT/.test(sql) && /status<>'disconnected'/.test(sql)) return reads++ === 0 ? [] : [row({ status: 'pending' })];
       return [];
     };
@@ -151,12 +152,19 @@ describe('startConnection', () => {
 
 describe('finishConnection', () => {
   const pending = (sql: string) =>
-    /status='pending' LIMIT 1/.test(sql) ? [{ id: 'c1', user_token_enc: 'enc:user-token', scopes: ['leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'] }] : null;
+    /status='pending' (LIMIT 1|AND user_token_enc=\? FOR UPDATE)/.test(sql) ? [{ id: 'c1', user_token_enc: 'enc:user-token', scopes: ['leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'] }] : null;
 
   it('rejects a choice the token cannot see', async () => {
     h.answer = (sql) => pending(sql) ?? [];
     expect(await code(finishConnection(admin, { adAccountId: '111', pageId: '999' }))).toBe('invalid_choice');
     expect(await code(finishConnection(admin, { adAccountId: 'act_1', pageId: '222' }))).toBe('invalid_choice');
+    expect(ran(/UPDATE meta_ad_connections/)).toBe(false);
+  });
+
+  it('asks to start again when someone else signed in during the Meta calls, and writes nothing', async () => {
+    h.answer = (sql) => (/FOR UPDATE/.test(sql) ? [] : pending(sql) ?? []);
+    expect(await code(finishConnection(admin, { adAccountId: '111', pageId: '222' }))).toBe('start_again');
+    expect(h.queries.find((q) => /FOR UPDATE/.test(q.sql))!.values).toContain('enc:user-token');
     expect(ran(/UPDATE meta_ad_connections/)).toBe(false);
   });
 

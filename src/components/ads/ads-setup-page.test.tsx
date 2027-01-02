@@ -14,6 +14,7 @@ vi.mock('@/components/settings/use-meta-connection', async (original) => ({
   useMetaConnection: () => h.meta,
 }));
 vi.mock('@/components/settings/meta-ad-accounts', () => ({ MetaAdAccounts: () => null }));
+vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 
 import { AdsSetupPage, type AdsSetupPageProps } from './ads-setup-page';
 import { setupSteps } from './ads-setup-checklist';
@@ -35,7 +36,7 @@ function hook(connection: MetaAdConnectionDto | null, over: Partial<Meta> = {}, 
     ? { enabled: true, appId: 'app', loginConfigId: 'login', connection, missingScopes }
     : { enabled: false, reason: 'flag_off', connection: null, missingScopes };
   h.meta = {
-    status, connection, pending: connection?.status === 'pending', load: vi.fn(), loadFailed: false, busy: false,
+    status, connection, logins: null as Meta['logins'], multi: false, changePage: vi.fn(), findPages: vi.fn(), pending: connection?.status === 'pending', load: vi.fn(), loadFailed: false, busy: false,
     connect: vi.fn(), reconnect: vi.fn(), choicesFailed: false, finish: vi.fn(), disconnect: vi.fn(), saveCapi: vi.fn(),
     choices: { adAccounts: [], pages: [] }, refreshChoices: vi.fn(),
     adAccountId: '', setAdAccountId: vi.fn(), pageId: '', setPageId: vi.fn(), ...over,
@@ -120,5 +121,13 @@ describe('AdsSetupPage', () => {
     expect(html).toContain('Ads.setup.page.expired');
     expect(html).toMatch(/<span class="[^"]*text-foreground">Asha Sweets Ads</);
     expect(render({ canFix: false })).not.toContain('Settings.metaAds.reconnect');
+  });
+
+  it('with several logins names what each has and leaves the changes to the list', () => {
+    const logins = [dto({}), dto({ id: 'c2', status: 'token_invalid', adAccountName: 'Asha Cafe Ads', pageName: 'Asha Cafe' })].map((l) => ({ ...l, missingScopes }));
+    hook(logins[0], { logins, multi: true });
+    const html = render();
+    for (const name of ['>Asha Sweets Ads<', '>Asha Cafe Ads<', '>Asha Cafe<', 'Ads.setup.page.expired', 'data-testid="meta-logins"', 'Ads.setup.page.perAdHint']) expect(html).toContain(name);
+    for (const gone of [DISCONNECT, CONNECT, 'Ads.setup.page.pageChange']) expect(html).not.toContain(gone);
   });
 });

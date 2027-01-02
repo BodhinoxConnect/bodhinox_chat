@@ -2647,6 +2647,12 @@ model meta_ad_connections {
   /// Ad management (20261120000000): the workspace's cap on any daily budget, in the ad account currency's minor unit.
   max_daily_budget_minor BigInt?
   objects_synced_at DateTime? @db.Timestamptz(6)
+  /// Several logins (20270501100000, backlog 62): whose login it is (Meta's app-scoped user id). Worker only.
+  meta_user_id String?
+  /// Country code for lead numbers written without one, for the first Page (20270501300000); null = such a number is not used.
+  lead_country_code String?
+  /// A login in another currency than the ones with a daily limit (20270501400000): nothing new is spent until it has its own.
+  budget_cap_needed Boolean @default(false)
   // 20261104100000_meta_ad_connections: the partial unique indexes meta_ad_connections_one_live and meta_ad_connections_page_live, the column grants that hide the tokens from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
 }
@@ -2745,6 +2751,7 @@ model meta_lead_forms {
   questions Json @db.JsonB @default("[]")
   synced_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  page_id String?
   @@unique([account_id, form_id])
   @@unique([account_id, id])
 }
@@ -4990,7 +4997,26 @@ model meta_ad_accounts {
   added_at DateTime @db.Timestamptz(6) @default(now())
   insights_synced_at DateTime? @db.Timestamptz(6)
   last_error_code String?
+  /// The daily limit of its currency (20270501600000, backlog 62).
+  max_daily_budget_minor BigInt?
   @@id([account_id, ad_account_id])
+}
+
+/// Several logins (20270501200000, backlog 62): further Facebook Pages of a login, each with its own token (worker only). The first stays in meta_ad_connections.
+model meta_ad_pages {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  page_id String @unique(map: "meta_ad_pages_page_key")
+  page_name String?
+  page_token_enc String
+  lead_country_code String?
+  subscribed_at DateTime? @db.Timestamptz(6)
+  leads_synced_at DateTime? @db.Timestamptz(6)
+  last_error_code String?
+  added_by String? @db.Uuid
+  added_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, connection_id], map: "meta_ad_pages_connection")
 }
 
 /// Ads reporting (20261124000000): daily campaign figures by placement platform.
@@ -5141,6 +5167,26 @@ model meta_ad_templates {
   created_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
+}
+
+/// Ads Khaga wrote, kept (20270501700000, backlog 61): variants is null while the AI is asked. No picture and no ad account.
+model meta_ad_written {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  request_id String @db.Uuid
+  kind String
+  shape String
+  about String @default("")
+  people String @default("")
+  link_url String @default("")
+  product_id String? @db.Uuid
+  variants Json? @db.JsonB
+  created_by String @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  /// false: written while 200 were kept (20270501700100); removed after a day.
+  listed Boolean @default(true)
+  @@unique([account_id, request_id])
+  @@index([account_id, created_at(sort: Desc)], map: "meta_ad_written_newest")
 }
 
 /// Automated ad rules (20261125002000): checked hourly against stored insights; pause through meta_ad_changes, or alert.

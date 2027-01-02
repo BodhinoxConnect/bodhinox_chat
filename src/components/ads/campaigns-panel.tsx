@@ -45,7 +45,8 @@ type Edit =
   | { kind: 'daily_budget' | 'lifetime_budget'; object: AdObjectDto }
   | { kind: 'end_time'; object: AdObjectDto }
   | { kind: 'name'; object: AdObjectDto }
-  | { kind: 'cap' };
+  /** `limit`: one currency's; without it the workspace's only one. */
+  | { kind: 'cap'; limit?: NonNullable<AdManageView['limits']>[number] };
 
 /** A campaign's icon by what it is for; an objective not listed gets the megaphone. */
 const OBJECTIVE_ICONS: Record<string, LucideIcon> = {
@@ -79,7 +80,42 @@ export const amountDraft = (minor: number | null | undefined, currency: string |
   minor != null && currency && isCurrencyCode(currency) ? moneyInputText(minor, currency) : '';
 
 /** What an amount being edited is in: the workspace cap in the primary ad account's currency, a budget in its own ad account's. */
-export const editCurrency = (edit: Edit, primary: string | null) => (edit.kind === 'cap' ? primary : edit.object.currency);
+export const editCurrency = (edit: Edit, primary: string | null) => (edit.kind === 'cap' ? (edit.limit ? edit.limit.currency : primary) : edit.object.currency);
+
+/** The daily limit that counts for an amount in this currency: its own one when there are several. */
+export const limitFor = (view: Pick<AdManageView, 'limits' | 'maxDailyBudget' | 'primaryCurrency'>, currency: string | null) =>
+  view.limits ? view.limits.find((l) => l.currency === currency) ?? { currency, maxDailyBudget: null, needed: false }
+    : { currency: view.primaryCurrency, maxDailyBudget: view.maxDailyBudget, needed: false };
+
+/** A change the worker stopped before Meta (no code): above the daily limit, still waiting for the limit of its currency, or something else that changed meanwhile. */
+export const stoppedWhy = (c: Pick<AdChangeDto, 'status' | 'field' | 'toValue' | 'fromValue' | 'lastErrorCode' | 'overLimit'>, limit: { needed: boolean }) => {
+  if (c.status !== 'failed' || c.lastErrorCode) return null;
+  if (c.overLimit) return 'over';
+  const more = c.field === 'status' ? c.toValue === 'ACTIVE' : (c.field === 'daily_budget' || c.field === 'lifetime_budget') && Number(c.toValue) > Number(c.fromValue ?? 0);
+  return more && limit.needed ? 'limit' : 'other';
+};
+
+type CurrencyLimit = NonNullable<AdManageView['limits']>[number];
+
+/** Each currency that still needs its daily limit, with the way to set it. */
+export function LimitsNeeded({ limits, canManage, busy, onSet }: {
+  limits: CurrencyLimit[] | undefined; canManage: boolean; busy: boolean; onSet: (limit: CurrencyLimit) => void;
+}) {
+  const t = useTranslations('Ads.manage');
+  return limits?.filter((l) => l.needed).map((l) => (
+    <div key={l.currency} className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-amber-500/40 bg-amber-500/5 p-4" data-testid="ad-limit-needed">
+      <p className="min-w-0 flex-1 basis-60 text-sm text-foreground">{t('limitNeededIn', { currency: l.currency! })}</p>
+      {canManage && <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onSet(l)}>{t('setCapIn', { currency: l.currency! })}</Button>}
+    </div>
+  ));
+}
+
+/** Why a change never reached Meta. */
+export function StoppedNote({ change, limit }: { change: Parameters<typeof stoppedWhy>[0]; limit: { needed: boolean } }) {
+  const t = useTranslations('Ads.manage');
+  const why = stoppedWhy(change, limit);
+  return why && <span className="text-destructive">{t(`stopped.${why}`)}</span>;
+}
 
 /** The typed amount in minor units; null when it does not read as one, or its currency is not known. */
 export function editedAmount(edit: Edit, draft: string, primary: string | null): number | null {
@@ -213,6 +249,8 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
   }, [awaited, synced, load]);
 
   const primaryCurrency = view?.primaryCurrency ?? null;
+  // An amount in a currency that is not known cannot be typed.
+  const limits = view?.limits?.filter((l) => l.currency !== null);
   const canChange = canManage && !!view?.manageEnabled && (view?.missingScopes.length ?? 1) === 0;
   const openChange = useMemo(() => {
     const map = new Map<string, AdChangeDto>();
@@ -279,7 +317,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
     } else if (next.kind === 'end_time') setDraft(isoToZonedInput(next.object.endTime, timeZone));
     else if (next.kind === 'name') setDraft(next.object.name ?? '');
     else if (next.kind === 'cap') {
-      setDraft(amountDraft(view?.maxDailyBudget, primaryCurrency));
+      setDraft(next.limit ? amountDraft(next.limit.maxDailyBudget, next.limit.currency) : amountDraft(view?.maxDailyBudget, primaryCurrency));
     }
   };
 
@@ -348,7 +386,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
       const res = await authFetch('/api/meta-ads/manage/budget-cap', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ maxDailyBudget: cap }),
+        body: JSON.stringify({ maxDailyBudget: cap, ...(edit?.kind === 'cap' && edit.limit ? { currency: edit.limit.currency } : {}) }),
       });
       if (!res.ok) {
         toast.error(await errorMessage(res));
@@ -540,17 +578,22 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
           </div>
           {canManage && (
             <RowMoreMenu actions={[
-              { label: t('setCap'), icon: <ShieldAlert className="size-4" />, disabled: busy, onSelect: () => startEdit({ kind: 'cap' }) },
+              ...(limits?.length ? limits : [undefined]).map((limit) => ({
+                label: limit ? t('setCapIn', { currency: limit.currency! }) : t('setCap'), icon: <ShieldAlert className="size-4" />, disabled: busy, onSelect: () => startEdit({ kind: 'cap', limit }),
+              })),
               { label: t('refresh'), icon: <RefreshCw className="size-4" />, disabled: busy || refreshing === 'refreshing', onSelect: () => void refresh() },
             ]} />
           )}
         </div>
         <p className="px-4 text-xs text-muted-foreground">
-          {view.maxDailyBudget !== null ? t('capIs', { amount: money(view.maxDailyBudget, primaryCurrency) }) : t('noCap')}
+          {limits?.some((l) => l.maxDailyBudget !== null) ? limits.filter((l) => l.maxDailyBudget !== null).map((l) => t('capIs', { amount: money(l.maxDailyBudget, l.currency) })).join(' · ')
+            : view.maxDailyBudget !== null ? t('capIs', { amount: money(view.maxDailyBudget, primaryCurrency) }) : t('noCap')}
           {' · '}{view.syncedAt ? t('syncedAt', { time: when(view.syncedAt) }) : t('neverSynced')}
           <span role="status">{refreshing && <> · {t(refreshing)}</>}</span>
         </p>
       </div>
+
+      <LimitsNeeded limits={limits} canManage={canManage} busy={busy} onSet={(limit) => startEdit({ kind: 'cap', limit })} />
 
       {unknown.length > 0 && (
         <div className="space-y-2 rounded-group border border-amber-500/40 bg-amber-500/5 p-4" data-testid="ad-changes-unknown">
@@ -609,7 +652,8 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               name={c.objectName ?? c.objectId}
               detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
               note={c.status === 'failed' && c.lastErrorCode ? <span className="text-destructive">{t('metaRefused', { code: c.lastErrorCode })}</span>
-                : currencyRefused(c, currencyOf(c)) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span> : undefined}
+                : currencyRefused(c, currencyOf(c)) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span>
+                : (view.multiLogin || c.overLimit) && stoppedWhy(c, limitFor(view, currencyOf(c))) ? <StoppedNote change={c} limit={limitFor(view, currencyOf(c))} /> : undefined}
               value={(
                 <>
                   <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'
@@ -647,7 +691,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               {(edit.kind === 'daily_budget' || edit.kind === 'lifetime_budget') && (
                 <p className="text-xs text-muted-foreground">
                   {t('currentValue', { amount: money(edit.kind === 'daily_budget' ? edit.object.dailyBudget : edit.object.lifetimeBudget, edit.object.currency) })}
-                  {view.maxDailyBudget !== null && ` · ${t('capIs', { amount: money(view.maxDailyBudget, primaryCurrency) })}`}
+                  {limitFor(view, edit.object.currency).maxDailyBudget !== null && ` · ${t('capIs', { amount: money(limitFor(view, edit.object.currency).maxDailyBudget, limitFor(view, edit.object.currency).currency) })}`}
                 </p>
               )}
               {edit.kind === 'end_time' && !edit.object.endTime && <p className="text-xs text-muted-foreground">{t('noEndDate')}</p>}

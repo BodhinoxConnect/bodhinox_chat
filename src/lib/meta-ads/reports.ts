@@ -76,8 +76,12 @@ function metaFailure(error: unknown, what: string): never {
 
 export async function getBreakdowns(actor: MetaAdsActor, query: BreakdownQuery, now: number = Date.now()): Promise<BreakdownResult> {
   const { token, target, currency } = await worker(actor.accountId, async (tx) => {
-    const conn = await loadActiveConnectionTx(tx, actor.accountId);
-    if (!conn?.userToken) throw new MetaAdsError('not_connected');
+    if (!(await loadActiveConnectionTx(tx, actor.accountId, 'first'))) throw new MetaAdsError('not_connected');
+    const tokenFor = async (adAccountId: string) => {
+      const conn = await loadActiveConnectionTx(tx, actor.accountId, { adAccountId });
+      if (!conn?.userToken) throw new MetaAdsError('not_connected');
+      return conn.userToken;
+    };
     if (query.objectId) {
       const [object] = await tx.$queryRaw<{ ad_account_id: string; currency: string | null }[]>`
         SELECT o.ad_account_id, a.currency FROM meta_ad_objects o
@@ -86,14 +90,14 @@ export async function getBreakdowns(actor: MetaAdsActor, query: BreakdownQuery, 
           ${query.adAccountId ? Prisma.sql`AND o.ad_account_id=${query.adAccountId}` : Prisma.empty}
         LIMIT 1`;
       if (!object) throw new MetaAdsError('not_found');
-      return { token: conn.userToken, target: { objectId: query.objectId } as const, currency: object.currency };
+      return { token: await tokenFor(object.ad_account_id), target: { objectId: query.objectId } as const, currency: object.currency };
     }
     const [account] = await tx.$queryRaw<{ ad_account_id: string; currency: string | null }[]>`
       SELECT ad_account_id, currency FROM meta_ad_accounts WHERE account_id=${actor.accountId}::uuid
         AND ${query.adAccountId ? Prisma.sql`ad_account_id=${query.adAccountId}` : Prisma.sql`is_primary`}
       LIMIT 1`;
     if (!account) throw new MetaAdsError(query.adAccountId ? 'not_found' : 'not_connected');
-    return { token: conn.userToken, target: { adAccountId: account.ad_account_id } as const, currency: account.currency };
+    return { token: await tokenFor(account.ad_account_id), target: { adAccountId: account.ad_account_id } as const, currency: account.currency };
   }, actor.userId);
 
   const key = `${actor.accountId}|${JSON.stringify(target)}|${query.from}|${query.to}|${query.breakdown}`;
@@ -130,13 +134,15 @@ export function parsePreviewQuery(params: URLSearchParams): { adId: string; form
 /** Meta's preview of a stored ad of this workspace, as the address of Meta's preview page. */
 export async function getStoredAdPreview(actor: MetaAdsActor, adId: string, format: PreviewFormat): Promise<{ src: string | null }> {
   const token = await worker(actor.accountId, async (tx) => {
-    const conn = await loadActiveConnectionTx(tx, actor.accountId);
-    if (!conn?.userToken) throw new MetaAdsError('not_connected');
-    const [known] = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM meta_ad_objects
-      WHERE account_id=${actor.accountId}::uuid AND level='ad' AND object_id=${adId}
-      UNION ALL SELECT 1 FROM meta_ad_insights WHERE account_id=${actor.accountId}::uuid AND level='ad' AND object_id=${adId}
+    if (!(await loadActiveConnectionTx(tx, actor.accountId, 'first'))) throw new MetaAdsError('not_connected');
+    const [known] = await tx.$queryRaw<{ ad_account_id: string | null; connection_id: string }[]>`SELECT ad_account_id, connection_id::text AS connection_id
+      FROM meta_ad_objects WHERE account_id=${actor.accountId}::uuid AND level='ad' AND object_id=${adId}
+      UNION ALL (SELECT ad_account_id, connection_id::text FROM meta_ad_insights
+        WHERE account_id=${actor.accountId}::uuid AND level='ad' AND object_id=${adId} ORDER BY day DESC LIMIT 1)
       LIMIT 1`;
     if (!known) throw new MetaAdsError('not_found');
+    const conn = await loadActiveConnectionTx(tx, actor.accountId, known.ad_account_id ? { adAccountId: known.ad_account_id } : { connectionId: known.connection_id });
+    if (!conn?.userToken) throw new MetaAdsError('not_connected');
     return conn.userToken;
   }, actor.userId);
   try {

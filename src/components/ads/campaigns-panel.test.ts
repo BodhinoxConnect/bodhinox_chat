@@ -1,12 +1,16 @@
 // The Campaigns tab's own rules: what a search leaves of the tree, which result a line shows, and what Refresh says.
 // A budget or cap opened for editing and saved untouched keeps its amount, whatever number format the region uses.
+import { createElement, type ComponentProps, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import en from '../../../messages/en.json';
 import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import type { AdObjectDto } from '@/lib/meta-ads/manage';
-import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, narrowTree, refreshState, resultShown } from './campaigns-panel';
+import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, limitFor, LimitsNeeded, narrowTree, refreshState, resultShown, StoppedNote, stoppedWhy } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -25,6 +29,20 @@ it('uses dot decimals with no region, and refuses a comma one', () => {
   expect(amountDraft(123450, 'EUR')).toBe('1234.50');
   expect(parseMoneyInput('1234.50', 'EUR')).toBe(123450);
   expect(() => parseMoneyInput('500,00', 'EUR')).toThrow();
+});
+
+it('each currency has its own daily limit, and a change stopped for it says so', () => {
+  const view = { maxDailyBudget: 500000, primaryCurrency: 'INR' };
+  expect(limitFor(view, 'USD')).toMatchObject({ currency: 'INR', maxDailyBudget: 500000 }); // one limit: as before
+  const limits = [{ currency: 'INR', maxDailyBudget: 500000, needed: false }, { currency: 'USD', maxDailyBudget: null, needed: true }];
+  expect(limitFor({ ...view, limits }, 'USD')).toBe(limits[1]);
+  const usd = { kind: 'cap', limit: limits[1] } as const;
+  expect([editCurrency(usd, 'INR'), editedAmount(usd, '12.50', 'INR'), editCurrency({ kind: 'cap' }, 'INR')]).toEqual(['USD', 1250, 'INR']);
+  const change = { status: 'failed', field: 'status', fromValue: 'PAUSED', toValue: 'ACTIVE', lastErrorCode: null } as const;
+  expect(stoppedWhy(change, limits[1])).toBe('limit');
+  expect(stoppedWhy(change, limits[0])).toBe('other');
+  expect(stoppedWhy({ ...change, field: 'daily_budget', fromValue: '1000', toValue: '900' }, limits[1])).toBe('other');
+  expect([stoppedWhy({ ...change, lastErrorCode: '100' }, limits[1]), stoppedWhy({ ...change, status: 'applied' }, limits[1])]).toEqual([null, null]);
 });
 
 it('shows and reads each budget in its own ad account currency, and the cap in the primary one', () => {
@@ -92,4 +110,22 @@ it('says why the worker stopped a budget change, only where it did', () => {
   expect(currencyRefused(failed, null)).toBe(false);
   expect(currencyRefused({ ...failed, lastErrorCode: '100' }, 'HUF')).toBe(false);
   expect(currencyRefused({ ...failed, field: 'status' }, 'HUF')).toBe(false);
+});
+
+it('names each currency that waits for its limit, with the way to set it for admins only, and why a change was stopped', () => {
+  const html = (node: ReactNode) => renderToStaticMarkup(createElement(NextIntlClientProvider, { locale: 'en', messages: { Ads: { manage: en.Ads.manage } } } as unknown as ComponentProps<typeof NextIntlClientProvider>, node));
+  const limits = [{ currency: 'INR', maxDailyBudget: 500000, needed: false }, { currency: 'USD', maxDailyBudget: null, needed: true }];
+  const needed = (canManage: boolean, list: typeof limits | undefined) => html(createElement(LimitsNeeded, { limits: list, canManage, busy: false, onSet: () => {} }));
+  expect(needed(true, limits).match(/data-testid="ad-limit-needed"/g)).toHaveLength(1);
+  expect(needed(true, limits)).toContain('Budget cap in USD</button>');
+  expect(needed(false, limits)).toContain('USD');
+  expect(needed(false, limits)).not.toContain('<button');
+  // One login: nothing of it.
+  expect(needed(true, undefined)).toBe('');
+  const change = { status: 'failed', field: 'status', fromValue: 'PAUSED', toValue: 'ACTIVE', lastErrorCode: null } as const;
+  const note = (limit: { needed: boolean }, over = {}) => html(createElement(StoppedNote, { change: { ...change, ...over }, limit }));
+  expect(note(limits[1])).toContain(en.Ads.manage.stopped.limit);
+  expect(note(limits[0])).toContain(en.Ads.manage.stopped.other);
+  expect(note(limits[0], { overLimit: true })).toContain(en.Ads.manage.stopped.over);
+  expect(note(limits[1], { status: 'applied' })).toBe('');
 });

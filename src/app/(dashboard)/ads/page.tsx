@@ -16,7 +16,7 @@
 // the bar already says Ads. Admins create ads from "Add ad" once ad management is on and the grant has the
 // permissions. Facebook's code loads only when an admin presses Connect in Setup.
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { ExternalLink, Plus } from 'lucide-react';
@@ -37,6 +37,7 @@ import { AdsReferralCount } from '@/components/ads/ads-referral-count';
 import { AdsOverview, AdsPerformance } from '@/components/ads/ads-overview';
 import { AdsTable } from '@/components/ads/ads-table';
 import { AdsToolbar } from '@/components/ads/ads-toolbar';
+import { ExpiredLogins, pageNameOf, troubledLogins, usableAccounts } from '@/components/ads/expired-logins';
 import { AdDrafts } from '@/components/ads/ad-drafts';
 import { AudiencesPanel } from '@/components/ads/audiences-panel';
 import { RulesPanel } from '@/components/ads/rules-panel';
@@ -49,6 +50,7 @@ import type { LeadsAd } from '@/components/ads/chat-leads-list';
 import { ConversionsPanel, ConversionsReview } from '@/components/ads/conversions-panel';
 import { customRange, presetRange, type AdsRange } from '@/components/ads/ads-shared';
 import { useHeaderActions } from '@/components/layout/header-slot';
+import type { MetaAdsLogin } from '@/components/settings/use-meta-connection';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
 import { useFeature } from '@/hooks/use-feature';
@@ -60,7 +62,7 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true; leadDeals?: true; leadSheet?: true };
+  | { enabled: true; connection: MetaAdConnectionDto | null; connections?: MetaAdsLogin[]; manageEnabled?: boolean; leadFollowup?: true; leadDeals?: true; leadSheet?: true };
 
 // Phones and tablets: four tabs in the row, the rest under More (at most four tabs a page).
 const MAIN_TABS: readonly AdsTab[] = ['ads', 'campaigns', 'results', 'leads'];
@@ -97,7 +99,7 @@ function writePrefs(next: Prefs) {
   try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* storage blocked: choices last for this view only */ }
 }
 
-interface CreateState { manageEnabled: boolean; totalBudget?: true; salesGoal?: true; createMissingScopes: string[]; pageName: string | null }
+interface CreateState { manageEnabled: boolean; multiLogin?: true; totalBudget?: true; salesGoal?: true; writtenAds?: true; createMissingScopes: string[]; pageName: string | null }
 
 /** "919876543210" as "+91 98765 43210"; a number Meta already spaced stays as it is. */
 const readablePhone = (phone: string) => (/^\d+$/.test(phone) ? `+${phone}`.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2') : phone);
@@ -189,7 +191,9 @@ function AdsPageContent() {
   const isAdmin = !!accountRole && hasMinRole(accountRole, 'admin');
   const canExportLeads = useFeature('contacts.export');
   const isAgent = !!accountRole && hasMinRole(accountRole, 'agent');
+  // With several logins: one that works, while there is one.
   const connection = status?.enabled ? status.connection : null;
+  const logins = status?.enabled ? status.connections : undefined;
   const leadFollowup = !!status?.enabled && !!status.leadFollowup;
   const leadDeals = !!status?.enabled && !!status.leadDeals;
   const leadSheet = !!status?.enabled && !!status.leadSheet;
@@ -207,12 +211,15 @@ function AdsPageContent() {
       .catch(() => { if (live) setCreateFailed(true); });
     authFetch('/api/meta-ads/manage', { cache: 'no-store' })
       .then(async (res) => { if (!res.ok) throw new Error(); return (await res.json()) as CreateState; })
-      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, totalBudget: view.totalBudget, salesGoal: view.salesGoal, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
+      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, multiLogin: view.multiLogin, totalBudget: view.totalBudget, salesGoal: view.salesGoal, writtenAds: view.writtenAds, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
       .catch(() => { if (live) setCreateFailed(true); });
     return () => { live = false; };
   }, [reporting, createTry]);
 
-  const canCreate = isAdmin && active && !!create?.manageEnabled && create.createMissingScopes.length === 0 && accounts.length > 0;
+  // Audiences need less than ads: a login may be able to make only the former.
+  const forAudiences = useMemo(() => usableAccounts(accounts, logins), [accounts, logins]);
+  const usable = useMemo(() => usableAccounts(accounts, logins, 'create'), [accounts, logins]);
+  const canCreate = isAdmin && active && !!create?.manageEnabled && create.createMissingScopes.length === 0 && usable.length > 0;
   // A saved agent view this member does not have: the Ads view.
   const lostAgent = tab === 'agent' && accountsReady && create !== null && !canCreate;
   useEffect(() => { if (lostAgent) setTab('ads'); }, [lostAgent]);
@@ -227,6 +234,12 @@ function AdsPageContent() {
 
   const primary = accounts.find((a) => a.isPrimary)?.adAccountId ?? connection?.adAccountId ?? null;
   const managerAccount = adAccountId ?? primary;
+  // The agent writes for the ad account on show, or for one an ad can be made in.
+  const writesFor = usable.find((a) => a.adAccountId === managerAccount) ?? usable[0];
+  // An ad begun from something keeps that one's ad account, also when its login expired: the form then says so.
+  const seedAccount = adStart ? adStart.adAccountId : adSeed && 'adAccountId' in adSeed ? adSeed.adAccountId : null;
+  // The same list until one of these changes: the form starts afresh with a new one.
+  const adAccounts = useMemo(() => accounts.filter((a) => usable.includes(a) || a.adAccountId === seedAccount), [accounts, usable, seedAccount]);
   const steps = setupSteps({
     enabled: !!status?.enabled,
     whatsappNumbers: numbers.filter((n) => !n.removed).length,
@@ -281,7 +294,7 @@ function AdsPageContent() {
   const canManage = isAdmin && active;
   const canBuild = canManage && !!create?.manageEnabled;
   const add = !reporting ? null
-    : tab === 'audiences' && canBuild && accounts.length > 0 ? { label: t('audiences.new'), testId: 'new-audience' }
+    : tab === 'audiences' && canBuild && forAudiences.length > 0 ? { label: t('audiences.new'), testId: 'new-audience' }
     : tab === 'rules' && canManage ? { label: t('rules.new'), testId: 'new-rule' }
     : tab === 'forms' && canBuild ? { label: t('forms.new'), testId: 'ads-new-form' }
     : null;
@@ -336,7 +349,10 @@ function AdsPageContent() {
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
       {reporting && (
         <>
-          {connection?.status === 'token_invalid' && tab !== 'setup' && (
+          {tab !== 'setup' && logins && troubledLogins(logins, canBuild).length > 0 && (
+            <ExpiredLogins logins={logins} isAdmin={isAdmin} canMake={canBuild} onSetup={() => openTab('setup')} onChanged={() => { void load(); setCreateTry((n) => n + 1); }} />
+          )}
+          {!logins && connection?.status === 'token_invalid' && tab !== 'setup' && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
               <span className="text-amber-800 dark:text-amber-200">{t('tokenInvalid')}</span>
               {isAdmin && <Button type="button" variant="link" size="sm" onClick={() => openTab('setup')}>{t('tabs.setup')}</Button>}
@@ -375,9 +391,9 @@ function AdsPageContent() {
             {/* Kept while another view is open, so ads Khaga already wrote are still there on return. */}
             {canCreate && (
               <div hidden={tab !== 'agent'}>
-                <AdWriter ref={writer} shown={tab === 'agent'} adAccountId={managerAccount ?? accounts[0].adAccountId}
-                  accountName={accounts.length > 1 ? (accounts.find((a) => a.adAccountId === (managerAccount ?? accounts[0].adAccountId))?.name ?? null) : null}
-                  currency={accounts.find((a) => a.adAccountId === managerAccount)?.currency ?? null} pageName={create?.pageName ?? null}
+                <AdWriter ref={writer} shown={tab === 'agent'} adAccountId={writesFor.adAccountId}
+                  accountName={accounts.length > 1 ? writesFor.name : null}
+                  currency={writesFor.currency} pageName={pageNameOf(writesFor, logins, create?.pageName ?? null)} canKeep={!!create?.writtenAds}
                   onRun={(start) => { freshAd.current = true; setAdStart(start); addAd(); }} />
               </div>
             )}
@@ -413,7 +429,7 @@ function AdsPageContent() {
               </div>
             )}
             {tab === 'setup' && (createFailed ? <InlineError message={t('loadFailed')} onRetry={() => setCreateTry((n) => n + 1)} /> : create === null || !accountsReady || numbersLoading ? <PageLoading /> : setupPage)}
-            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} adding={adding} onAddingChange={setAdding}
+            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} addTo={forAudiences} adding={adding} onAddingChange={setAdding}
               onCreateAd={canCreate ? (audience) => startAd({ audienceId: audience.id, adAccountId: audience.adAccountId }) : undefined} />}
             {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} onlyAccount={accounts.length > 1 && !adAccountId ? accounts.find((a) => a.adAccountId === primary)?.name ?? primary : null} />}
             {tab === 'campaigns' && <CampaignsPanel key={adAccountId ?? 'all'} canManage={canManage} adAccountId={adAccountId} focusId={campaignFocus} />}
@@ -425,6 +441,7 @@ function AdsPageContent() {
                 sheetEnabled={leadSheet}
                 canManage={isAdmin}
                 pageName={create?.pageName}
+                multiLogin={!!create?.multiLogin}
                 adding={adding}
                 onAddingChange={setAdding}
                 onViewLeads={(formId) => openLeads('forms', { formId })}
@@ -441,8 +458,8 @@ function AdsPageContent() {
           key={adWindow}
           open={creating}
           onOpenChange={(open) => { setCreating(open); if (!open) { setAdSeed(null); setAdStart(null); if (adStart) freshAd.current = true; } }}
-          accounts={accounts}
-          adAccountId={adStart ? adStart.adAccountId : adSeed && 'adAccountId' in adSeed ? adSeed.adAccountId : adAccountId}
+          accounts={adAccounts}
+          adAccountId={seedAccount ?? (usable.some((a) => a.adAccountId === adAccountId) ? adAccountId : null)}
           seed={adSeed}
           pageName={create?.pageName ?? null}
           canTotal={!!create?.totalBudget}
