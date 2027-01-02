@@ -41,6 +41,10 @@ export function toPickInput(draft: PickDraft): PickMessageInput | "errors.invali
   return { enabled: draft.enabled, gap_days: days, template: at < 1 ? null : { name: draft.template.slice(0, at), language: draft.template.slice(at + 1) } };
 }
 
+/** What the fields show after a save: the saved values, or what was typed while it ran (then it is still unsaved). */
+export const draftAfterSave = (now: PickDraft | null, sent: PickDraft, saved: View): PickDraft =>
+  (now && JSON.stringify(now) !== JSON.stringify(sent) ? now : toPickDraft(saved));
+
 export function ProductPickCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Commerce.settings.marketing.productPicks");
   const [view, setView] = useState<View | null>(null);
@@ -75,7 +79,8 @@ export function ProductPickCard({ canEdit }: { canEdit: boolean }) {
       const key = SAVE_ERRORS[data?.reason ?? ""];
       return void toast.error(key ? t(key) : t("errors.saveFailed"));
     }
-    show(data);
+    setView(data);
+    setDraft((now) => draftAfterSave(now, draft, data));
     toast.success(t("saved"));
   };
   return <ProductPickForm view={view} draft={draft} options={options} canEdit={canEdit} busy={busy} onChange={setDraft} onSave={() => void save()} />;

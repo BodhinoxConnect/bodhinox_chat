@@ -11,7 +11,9 @@ import { NO_PICK_SKIP_MESSAGE, PICK_LINK_TOKEN, PICK_TOKEN, SAMPLE_PICK } from '
 import { runProductPairs } from '@/lib/commerce/product-picks';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
+import { broadcastIntentKey } from '@/lib/whatsapp/broadcast-core';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 import { createCampaign } from './create-campaign';
 import { sendCampaignTest } from './test-send';
@@ -119,6 +121,43 @@ describe.skipIf(!fixtureDatabaseUrls())('a recommended product per person in a c
     await pass(id);
     expect(calls()).toEqual([]);
     expect(await row(id, c)).toEqual({ status: 'failed', m: NO_PICK_SKIP_MESSAGE });
+  });
+
+  it('never marks a person as skipped who got it already, or may have, and sends nothing again', async () => {
+    const [got, unclear, never] = [await contact(), await contact(), await contact()];
+    const { id } = await createCampaign(owner(), await input([got, unclear, never]));
+    const rowId = async (c: string) => (await q('SELECT id::text FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=$2', [id, c]))[0].id as string;
+    const phoneOf = async (c: string) => phoneVariants((await q('SELECT phone FROM contacts WHERE id=$1', [c]))[0].phone.replace('+', ''))[0];
+    // A worker that died after the answer, or before it: the intent is there, the row is still pending.
+    for (const [c, status, result] of [[got, 'accepted', { messageId: 'wamid.before' }], [unclear, 'dispatching', null]] as const)
+      await q('INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,$3,$4)',
+        [account(), `${account()}:${broadcastIntentKey(id, await rowId(c), await phoneOf(c))}`, status, result && JSON.stringify(result)]);
+    vi.stubEnv('PRODUCT_PICKS_ENABLED', '');
+    await pass(id);
+    expect(calls()).toEqual([]);
+    expect((await row(id, got)).status).toBe('sent');
+    expect((await row(id, unclear)).m).not.toBe(NO_PICK_SKIP_MESSAGE);
+    expect((await q('SELECT outcome_uncertain_at IS NOT NULL AS u FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=$2', [id, unclear]))[0].u).toBe(true);
+    expect(await row(id, never)).toEqual({ status: 'failed', m: NO_PICK_SKIP_MESSAGE });
+  });
+
+  it('people without a product take no place of the daily limit', async () => {
+    vi.stubEnv('CAMPAIGN_DAILY_LIMIT_ENABLED', 'true');
+    const number = (await q('SELECT id::text FROM whatsapp_config WHERE account_id=$1', [account()]))[0].id as string;
+    const none = [await contact(), await contact()], fits = await contact();
+    const all = (await q('SELECT v.id::text FROM shop_variants v WHERE v.account_id=$1', [account()])).map((v) => v.id as string);
+    for (const c of none) await buy(c, all);
+    await q('INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day) VALUES($1,$2,1)', [account(), number]);
+    const { id } = await createCampaign(owner(), { ...await input([...none, fits]), whatsappConfigId: number });
+    for (const [i, c] of [...none, fits].entries())
+      await q("UPDATE broadcast_recipients SET created_at=now() - interval '1 minute' + $3 * interval '1 second' WHERE broadcast_id=$1 AND contact_id=$2", [id, c, i]);
+    // Nothing an earlier test sent counts for today.
+    await q("UPDATE broadcast_recipients SET sent_at=sent_at - interval '3 days' WHERE account_id=$1 AND sent_at IS NOT NULL", [account()]);
+    await pass(id);
+    for (const c of none) expect((await row(id, c)).m).toBe(NO_PICK_SKIP_MESSAGE);
+    expect((await row(id, fits)).status).toBe('sent');
+    expect((await q('SELECT taken FROM campaign_number_days WHERE whatsapp_config_id=$1', [number]))[0].taken).toBe(1);
+    await q('DELETE FROM campaign_number_limits WHERE whatsapp_config_id=$1', [number]);
   });
 
   it('shows a sample product in a test', async () => {

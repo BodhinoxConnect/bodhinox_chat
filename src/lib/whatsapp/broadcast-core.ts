@@ -69,7 +69,7 @@ import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refused
 import { NOT_OPTED_IN_SKIP_MESSAGE, optInGone } from '@/lib/broadcasts/audience-limits';
 import { recheckRefusal, type SendRecheck } from '@/lib/broadcasts/send-recheck';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
-import { NO_PICK_SKIP_MESSAGE, productPicksEnabled, usesPickToken, withPick } from '@/lib/commerce/product-picks-config';
+import { NO_PICK_SKIP_MESSAGE, usesPickToken, withPick } from '@/lib/commerce/product-picks-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
@@ -832,6 +832,34 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
         continue;
       }
     }
+    // Backlog 357: the product recommended to this person, worked out now, so it is in stock and not one they bought meanwhile.
+    // With the switch off since the campaign was made, nobody has one. Before the cost and the day's places: who is left out takes none.
+    let params = recipient.params;
+    let sendVariants = variants;
+    if (options && usesPickToken(params)) {
+      const { campaignPick } = await import('@/lib/commerce/product-picks');
+      const { pick, sent: openIntents } = await campaignPick(options.accountId, recipient.contactId, intentKeys);
+      if (!pick && !openIntents.size) {
+        // Paused or cancelled meanwhile: this person and the rest stay as they are.
+        if (await options.shouldStop?.()) {
+          if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+          return finish({ throttled: false, stopped: true });
+        }
+        options.assertLease();
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        guardSkipped = true;
+        // Not a delivery failure, so no failure tag. "Retry failed" tries the person again.
+        const skipped = await db.from('broadcast_recipients')
+          .update({ status: 'failed', error_message: NO_PICK_SKIP_MESSAGE, error_code: null, outcome_uncertain_at: null })
+          .eq('id', recipient.recipientRowId)
+          .in('status', ['pending', 'failed']);
+        if (skipped.error) throw new Error('Broadcast recipient persistence failed');
+        continue;
+      }
+      // An earlier pass sent it, or may have, and nothing fits any more: only that send's own answer is read, nothing can go out.
+      if (!pick) sendVariants = variants.filter((_, i) => openIntents.has(intentKeys[i]));
+      params = params.map((value) => withPick(value, pick ?? { name: '-', url: '-' }));
+    }
     // The cost cap, a few people at a time. After the send guard's decision, so a person it skips never starts a claim;
     // one claimed ahead and then skipped or held stays counted (a cap may pause early, never late).
     if (options?.claimCost && position >= costClaimedTo) {
@@ -855,26 +883,6 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
     }
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, carousel, flowButtons } = content;
     let { extras } = content;
-    let params = recipient.params;
-    // Backlog 357: the product recommended to this person, worked out now, so it is in stock and not one they bought meanwhile.
-    // With the switch off since the campaign was made, nobody has one.
-    if (options && usesPickToken(params)) {
-      options.assertLease();
-      const { contactPick } = await import('@/lib/commerce/product-picks');
-      const pick = productPicksEnabled() && recipient.contactId ? await contactPick(options.accountId, recipient.contactId) : null;
-      if (!pick) {
-        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
-        guardSkipped = true;
-        // Not a delivery failure, so no failure tag. "Retry failed" tries the person again.
-        const skipped = await db.from('broadcast_recipients')
-          .update({ status: 'failed', error_message: NO_PICK_SKIP_MESSAGE, error_code: null, outcome_uncertain_at: null })
-          .eq('id', recipient.recipientRowId)
-          .in('status', ['pending', 'failed']);
-        if (skipped.error) throw new Error('Broadcast recipient persistence failed');
-        continue;
-      }
-      params = params.map((value) => withPick(value, pick));
-    }
     // Backlog 341: this person's own code, made after every reason to leave them out and saved before the provider call.
     if (options && extras.oneTimeCode) {
       options.assertLease();
@@ -901,7 +909,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
     index++;
     // Their own file or nothing: with one per person the campaign's or template's header is never used.
     const header = plan.personMediaKind ? recipient.headerMediaUrl : headerMediaUrl;
-    sends.start(position, who, () => sendTo({ recipient, position, sender, numberId, variants, priceKey, guardKey, guardReserved,
+    sends.start(position, who, () => sendTo({ recipient, position, sender, numberId, variants: sendVariants, priceKey, guardKey, guardReserved,
       templateName, templateLanguage, templateRow, tracked, carousel, flowButtons, extras, params, header }));
   }
   // Not finished while links are left: the campaign stays 'sending' for the next pass, and completes once.

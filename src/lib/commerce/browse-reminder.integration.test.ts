@@ -267,6 +267,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       expect(sent()).toBe(0);
     });
 
+    it('does not go on the day of a recommended product (backlog 357)', async () => {
+      const today = await viewer(), before = await viewer();
+      for (const [b, hours] of [[today, 1], [before, 25]] as const)
+        await q(`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,status,created_at,settled_at)
+          VALUES($1,$2,'product_pick',$3,'sent',now()-make_interval(hours => $4),now()-make_interval(hours => $4))`, [account, b.contactId, `${b.contactId}:20270101`, hours]);
+      expect([await run(today.contactId), await run(before.contactId)]).toEqual(['cooldown', 'sent']);
+    });
+
     it('goes at most once in 7 days, counting an unclear send', async () => {
       const recent = await viewer(), unclear = await viewer(), old = await viewer(), skipped = await viewer(), resent = await viewer();
       await earlier(recent.contactId, 'sent', 6);

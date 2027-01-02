@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
-import { ProductPickCard, ProductPickForm, toPickDraft, toPickInput, type PickDraft } from "./product-pick-card";
+import { draftAfterSave, ProductPickCard, ProductPickForm, toPickDraft, toPickInput, type PickDraft } from "./product-pick-card";
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"));
 const render = (node: React.ReactNode, locale = "en") => renderToStaticMarkup(
@@ -50,6 +50,12 @@ describe("card of the message with a recommended product", () => {
     const texts = messages(locale).Commerce.settings.marketing.productPicks;
     for (const key of ["title", "help", "choice", "templateNotUsable"]) expect(html).toContain(texts[key]);
     expect(html).toContain("{{2}}");
+  });
+
+  it("keeps what is typed while a save runs, else shows what was saved", () => {
+    const sent = toPickDraft(view), answer = { ...view, gap_days: 45 };
+    expect(draftAfterSave({ ...sent }, sent, answer)).toEqual(toPickDraft(answer));
+    expect(draftAfterSave({ ...sent, days: "60" }, sent, answer)).toEqual({ ...sent, days: "60" });
   });
 
   it("reads and saves what is typed", () => {

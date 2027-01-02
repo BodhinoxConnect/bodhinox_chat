@@ -77,6 +77,14 @@ async function order(contactId: string | null, products: Product[], { days = 30,
       [accountId, id, gift ? 0 : 1000, p.variant, gift]);
   return id;
 }
+/** An order whose lines have no variant, as the stores' and an unpriced WhatsApp cart's. */
+async function bare(contactId: string | null, lines: { sku?: string; retailer?: string; name: string | null }[]): Promise<string> {
+  const id = await order(contactId, []);
+  for (const l of lines) await q("INSERT INTO order_items(account_id,order_id,name,sku,retailer_id,quantity,unit_price_minor,currency) VALUES($1,$2,$3,$4,$5,1,1000,'INR')",
+    [account, id, l.name, l.sku ?? null, l.retailer ?? null]);
+  return id;
+}
+const skuOf = (p: Product) => `PP-${p.id.slice(0, 8)}`;
 const times = async (n: number, run: () => Promise<unknown>) => { for (let i = 0; i < n; i++) await run(); };
 const pairs = async (accountId = account) => Object.fromEntries((await q<{ k: string; orders: number }>(
   `SELECT a.name || '>' || b.name AS k, r.orders FROM shop_product_pairs r JOIN shop_products a ON a.id=r.product_id JOIN shop_products b ON b.id=r.suggested_id
@@ -154,6 +162,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('recommended products on Pos
       expect(await pairs()).toEqual({ 'A>A': 2, 'B>B': 2 });
     });
 
+    it('recognises lines without a variant by SKU, then by the exact name, never by a name two products have; a full refund does not count', async () => {
+      const [a, b] = [await product('A'), await product('B')];
+      await product('Twin');
+      await product('Twin');
+      await times(2, () => order(null, [a, b]));
+      // Shopify or WooCommerce: a SKU and a name; the SKU wins. A WhatsApp cart: the catalogue id, which is the SKU.
+      await bare(null, [{ sku: skuOf(a), name: 'B' }, { name: 'B' }]);
+      await bare(null, [{ retailer: skuOf(a), name: null }, { name: 'B' }]);
+      await bare(null, [{ sku: skuOf(a), name: 'x' }, { name: 'Twin' }, { name: 'b' }, { sku: 'unknown', name: 'nothing like it' }]);
+      await runProductPairs(account, NOON);
+      expect(await pairs()).toEqual({ 'A>A': 5, 'B>B': 4, 'A>B': 4, 'B>A': 4 });
+      await q("UPDATE orders SET refund_state='full' WHERE id=$1", [await bare(null, [{ name: 'A' }, { name: 'B' }])]);
+      await q("UPDATE orders SET refund_state='partial' WHERE id=$1", [await bare(null, [{ name: 'A' }, { name: 'B' }])]);
+      await runProductPairs(account, NOON);
+      expect(await pairs()).toMatchObject({ 'A>A': 6, 'A>B': 5 });
+    });
+
     it('leaves an order with more than 50 products out of the pairs, not out of the best sellers', async () => {
       const many: Product[] = [];
       for (let i = 0; i <= PICK_LIMITS.maxOrderProducts; i++) many.push(await product(`M${i}`));
@@ -200,6 +225,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('recommended products on Pos
       expect(await picks(buyer)).toEqual(['With 2', 'Looked', 'Best']);
       await q('DELETE FROM shop_products WHERE id=$1', [with2.id]);
       expect(await picks(buyer)).toEqual(['Looked', 'Best']);
+    });
+
+    it('never offer what was bought in Shopify, WooCommerce or an unpriced WhatsApp cart, to staff neither', async () => {
+      const [bySku, byCart, byName, twin1, twin2, goes, left] = [await product('By SKU'), await product('By cart'), await product('By name'), await product('Twin'),
+        await product('Twin'), await product('Goes with it'), await product('Left')];
+      await times(3, () => order(null, [bySku, goes]));
+      for (const p of [byCart, byName, twin1, twin2, left]) await order(null, [p]);
+      await runProductPairs(account, NOON);
+      const buyer = await person();
+      await bare(buyer, [{ sku: skuOf(bySku), name: 'Another name' }, { retailer: skuOf(byCart), name: null }, { name: 'By name' }, { name: 'Twin' }]);
+      expect(await picks(buyer)).toEqual(['Goes with it', 'Left']);
+      expect((await contactCommerceSummary(asAgent, buyer))!.picks!.map((p) => p.name)).toEqual(['Goes with it', 'Left']);
+    });
+
+    it('reach past more than 50 sold-out best sellers', async () => {
+      const gone: Product[] = [];
+      for (let i = 0; i < 51; i++) gone.push(await product(`Gone ${i}`, { soldOut: true }));
+      await times(2, () => order(null, gone));
+      await order(null, [await product('In stock')]);
+      await runProductPairs(account, NOON);
+      expect(await contactPick(account, await person())).toMatchObject({ name: 'In stock' });
     });
 
     it('give the link in the published shop, and nothing when nothing fits or the shop is closed', async () => {
@@ -370,6 +416,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('recommended products on Pos
       expect(waiting).toHaveLength(1);
       expect(waiting[0].run_at.getTime()).toBeGreaterThan(NOON.getTime());
       expect(sends.template).not.toHaveBeenCalled();
+    });
+
+    it('a claimed message that is tried again keeps the hours of a new one, and only "Send again" may go at night', async () => {
+      const [late, day, reviewed] = [await buyer(), await buyer(), await buyer()];
+      await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled) VALUES($1,false)', [account]);
+      const claimed = (id: string) => q("INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,updated_at,created_at) VALUES($1,$2,'product_pick',$3,now()-interval '2 days',now()-interval '2 days')", [account, id, `${id}:${TODAY}`]);
+      for (const id of [late, day]) await claimed(id);
+      expect(await run(late, at(23))).toBe('quiet_hours');
+      expect(await rowOf(late)).toEqual({ status: 'skipped', reason: 'quiet_hours' });
+      // While it is sent the row counts as of now, so another reminder sees it.
+      let fresh: unknown;
+      sends.template.mockImplementationOnce(async () => {
+        fresh = (await q("SELECT updated_at > now() - interval '1 hour' AS fresh FROM contact_nudges WHERE contact_id=$1", [day]))[0];
+        return { whatsapp_message_id: 'wamid.day' };
+      });
+      expect([await run(day), fresh]).toEqual(['sent', { fresh: true }]);
+      sends.template.mockRejectedValueOnce(new Error('socket hang up'));
+      await run(reviewed);
+      await resolveNeedsReview(asAdmin, await intentOf(reviewed), 'send_again');
+      expect(await run(reviewed, at(23))).toBe('sent');
     });
 
     it('counts in the weekly marketing limit', async () => {

@@ -10,7 +10,7 @@ export function productPicksEnabled(env: Record<string, string | undefined> = pr
 }
 
 export const PICK_LIMITS = {
-  /** Paid orders of this many days count, and a customer who neither bought nor looked in them gets no message. */
+  /** Paid orders of this many days count, and a customer who neither bought nor looked in them gets no message. Views are kept 30 days. */
   windowDays: 180,
   /** Two products belong together from this many shared orders on. */
   minPairOrders: 3,

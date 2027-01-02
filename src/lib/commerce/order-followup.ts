@@ -30,8 +30,9 @@
  *   external-reorder.ts. It stops when the workspace cleared the setting or the
  *   buyer ordered again, takes consent from contact-marketing-consent.ts, and
  *   opens a chat for a buyer who has none.
- * - while that switch is on, no repeat_purchase (of any shop) within a day of
- *   the contact's win-back message, and the reverse (marketing-gap.ts).
+ * - while that switch or PRODUCT_PICKS_ENABLED is on, no repeat_purchase (of any
+ *   shop) within a day of the contact's win-back message or recommended product,
+ *   and the reverse (marketing-gap.ts).
  * Logs carry ids and codes only.
  */
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
@@ -51,7 +52,8 @@ import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { contactMarketingRefusalTx, newestMarketingAnswerTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { externalReorderDaysTx } from './external-reorder';
 import { marketingConsentRefusal } from './marketing-consent';
-import { lockContactNudgesTx, recentWinbackTx } from './marketing-gap';
+import { lockContactNudgesTx, recentNudgeTx } from './marketing-gap';
+import { productPicksEnabled } from './product-picks-config';
 import { storeOrderNumber } from './store-order';
 import { winbackRemindersEnabled } from './winback-config';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
@@ -308,7 +310,7 @@ export async function orderBackupStopTx(tx: TenantTransaction, accountId: string
 }
 
 /** With the switch off a Bodhinox reorder reminder takes no lock and keeps no distance. */
-const sharesMarketingGap = (kind: OrderFollowupKind) => kind === 'repeat_purchase' && winbackRemindersEnabled();
+const sharesMarketingGap = (kind: OrderFollowupKind) => kind === 'repeat_purchase' && (winbackRemindersEnabled() || productPicksEnabled());
 
 /** `accepted`: plans a message that Meta has taken already, for its values. */
 async function plan(accountId: string, orderId: string, kind: OrderFollowupKind, now: Date, accepted = false): Promise<Plan> {
@@ -358,7 +360,7 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     if (kind === 'repeat_purchase' && contact.archived_at) return skip('contact_archived');
     if (sharesMarketingGap(kind)) {
       await lockContactNudgesTx(tx, accountId, contact.id);
-      if (await recentWinbackTx(tx, accountId, contact.id)) return skip('cooldown');
+      if (await recentNudgeTx(tx, accountId, contact.id, ['winback', 'product_pick'])) return skip('cooldown');
     }
     if (await isSuspended(tx, accountId)) return block('workspace_suspended');
     if (!resolveContactSendTarget(contact)) return fail('no_address');
@@ -513,7 +515,7 @@ export async function handleOrderFollowupJob(
     // 'uncertain' until the result is known, which is also the truth if this process dies.
     const held = await worker(accountId, async (tx) => {
       await lockContactNudgesTx(tx, accountId, p.contactId);
-      const recent = await recentWinbackTx(tx, accountId, p.contactId);
+      const recent = await recentNudgeTx(tx, accountId, p.contactId, ['winback', 'product_pick']);
       await settleTx(tx, accountId, orderId, kind, recent ? { status: 'skipped', reason: 'cooldown' } : { status: 'outcome_unknown', reason: 'uncertain' });
       return recent;
     });

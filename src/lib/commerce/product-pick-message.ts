@@ -3,7 +3,7 @@
  * approved marketing template to a customer, with the pick of product-picks.ts.
  *
  * commerce.product_pick_scan runs once per workspace and local day between 10:00 and 20:00. It queues one commerce.product_pick job
- * for up to 500 people who bought or looked in the last 180 days and had no order in the last 7, those looked at longest ago first.
+ * for up to 500 people who bought in the last 180 days or looked in the last 30 (views are kept no longer) and had no order in the last 7, those looked at longest ago first.
  *
  * Ledger: contact_nudges, kind 'product_pick', subject_key '<contactId>:<yyyymmdd>' (the scan's day). Every check is made again when
  * the job runs, under the contact's nudge lock: marketing opt-in (a yes given only to Shopify or WooCommerce is not enough), opt-out,
@@ -269,11 +269,11 @@ function planPick(accountId: string, payload: PickJobPayload, guard: ActiveSendG
     // An earlier attempt already claimed the send: its intent decides, whatever the settings say now, never a fresh plan.
     if (intent?.status === 'accepted') return close('sent', null);
     const settings = await loadSettingsTx(tx, accountId);
+    /** An admin pressed "Send again" for this very message. */
+    const sentAgain = async () => (await tx.$queryRaw<unknown[]>`SELECT 1 FROM outbound_intents
+        WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${intentKey}#reviewed:`}) LIMIT 1`).length > 0;
     if (row?.status === 'outcome_unknown') {
-      if (intent) return none;
-      const cleared = await tx.$queryRaw<unknown[]>`SELECT 1 FROM outbound_intents
-        WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${intentKey}#reviewed:`}) LIMIT 1`;
-      if (!cleared.length || !settings.enabled) return none;
+      if (intent || !settings.enabled || !(await sentAgain())) return none;
       await tx.$executeRaw`UPDATE contact_nudges SET status='pending', reason=NULL, settled_at=NULL
         WHERE account_id=${accountId}::uuid AND kind=${PRODUCT_PICK_KIND} AND subject_key=${key}`;
     }
@@ -335,9 +335,10 @@ function planPick(accountId: string, payload: PickJobPayload, guard: ActiveSendG
     const pick = await loadPickLinkTx(tx, accountId, contactId);
     if (!pick) return skip('no_pick');
 
-    // Without quiet hours, a job that waited for hours (the worker was down) still sends nothing at night. An admin's "Send again" may.
+    // Without quiet hours, a job that waited for hours (the worker was down) still sends nothing at night, nor does one tried again after
+    // it had claimed its row. An admin's "Send again" may.
     if (!guard?.settings.quietHoursEnabled) {
-      if (!row && !pickScanDay(facts.timezone, now)) return skip('quiet_hours');
+      if (!pickScanDay(facts.timezone, now) && !(row && await sentAgain())) return skip('quiet_hours');
     } else {
       const until = quietHoldUntil(guard, contact.phone, now);
       if (until) {
@@ -348,7 +349,9 @@ function planPick(accountId: string, payload: PickJobPayload, guard: ActiveSendG
 
     // Nothing but the weekly limit can refuse it any more: claim the row (under the lock) before anything leaves.
     await tx.$executeRaw`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key)
-      VALUES(${accountId}::uuid,${contactId}::uuid,${PRODUCT_PICK_KIND},${key}) ON CONFLICT (account_id,kind,subject_key) DO NOTHING`;
+      VALUES(${accountId}::uuid,${contactId}::uuid,${PRODUCT_PICK_KIND},${key})
+      -- From now on it counts for the other reminders, also when it was claimed days ago.
+      ON CONFLICT (account_id,kind,subject_key) DO UPDATE SET updated_at=now() WHERE contact_nudges.status='pending'`;
     return { kind: 'send', phone: contact.phone,
       send: { contactId, conversationId: conversation.id, text: null, template, values: [contact.name || '-', pick.name, pick.url] } };
   });

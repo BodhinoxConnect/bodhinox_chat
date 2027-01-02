@@ -383,6 +383,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       });
     });
 
+    it('never goes on the day of a recommended product, also with its own switch off for the reorder reminder (backlog 357)', async () => {
+      const picked = (contactId: string, hours = 1) => q(`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,status,created_at,settled_at)
+        VALUES($1,$2,'product_pick',$3,'sent',now()-make_interval(hours => $4),now()-make_interval(hours => $4))`, [account, contactId, `${contactId}:20270101`, hours]);
+      const today = await buyer(), before = await buyer(), late = await buyer(61, { chat: false, source: 'shopify' });
+      await picked(today.contactId);
+      await picked(before.contactId, 25);
+      sends.beforeChat.mockImplementationOnce(() => picked(late.contactId));
+      expect([await run(today.orderId), await run(before.orderId), await run(late.orderId)]).toEqual(['cooldown', 'sent', 'cooldown']);
+      await q("INSERT INTO order_notice_templates(account_id,kind,template_name,language) VALUES($1,'repeat_purchase','wb_name','en')", [account]);
+      const reorder = (orderId: string) => handleOrderFollowupJob(account, { orderId, kind: 'repeat_purchase' }, { attempts: 1, maxAttempts: 5 });
+      const again = await buyer(61, { optIn: true });
+      await picked(again.contactId);
+      vi.stubEnv('WINBACK_REMINDERS_ENABLED', '');
+      vi.stubEnv('PRODUCT_PICKS_ENABLED', 'true');
+      expect(await reorder(again.orderId)).toEqual({ status: 'skipped', reason: 'cooldown' });
+      await q("DELETE FROM order_notice_templates WHERE account_id=$1 AND kind='repeat_purchase'", [account]);
+    });
+
     it('opens a chat for a store buyer who has none', async () => {
       const { orderId, contactId } = await buyer(61, { chat: false, source: 'shopify' });
       expect(await run(orderId)).toBe('sent');

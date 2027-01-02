@@ -27,6 +27,7 @@ import {
 import { browseReminderEnabled, type NudgeStatus } from './browse-reminder-config';
 import { pickConversation, outcomeTx, refuseStopped, rejectedByProvider, stopReason, windowOpen, type ContactRow } from './cart-followup-jobs';
 import { contactMarketingRefusalTx } from './contact-marketing-consent';
+import { recentNudgeTx } from './marketing-gap';
 import { followupBodyValues, loadTemplate, orderTemplateOutcome, worker, type TemplateRow } from './order-followup';
 import { shopBaseUrlTx } from './shop-base-url';
 import { linkMessageText } from './storefront';
@@ -133,7 +134,7 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
     const [last] = await tx.$queryRaw<{ at: Date | null }[]>`
       SELECT max(GREATEST(created_at, COALESCE(settled_at, created_at))) AS at FROM contact_nudges WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
         AND kind=${BROWSE_NUDGE_KIND} AND subject_key<>${key} AND status IN ('pending','sent','outcome_unknown')`;
-    if (inBrowseCooldown(last?.at ?? null, now)) return skip('cooldown');
+    if (inBrowseCooldown(last?.at ?? null, now) || await recentNudgeTx(tx, accountId, contactId, ['product_pick'])) return skip('cooldown');
 
     if (await isSuspended(tx, accountId)) return skip('workspace_suspended');
     if (!resolveContactSendTarget(contact)) return skip('no_address');

@@ -8,7 +8,7 @@
  * in between is messaged once, as the kept one.
  *
  * Ledger: contact_nudges, kind 'winback', subject_key = the last order's id. One message per last order, and one per contact in
- * 90 days; none within a day of a reorder reminder (marketing-gap.ts). Every refusal is decided before dispatchOnce and recorded; an unclear outcome closes the row as outcome_unknown and is
+ * 90 days; none within a day of a reorder reminder or a recommended product (marketing-gap.ts). Every refusal is decided before dispatchOnce and recorded; an unclear outcome closes the row as outcome_unknown and is
  * never sent again by itself. Its send key order:<orderId>:winback puts it on the Needs review list with the order's contact; only
  * an admin's "Send again" there lets the job plan once more, with every check.
  * Logs carry ids and codes only: no discount code, name or phone number.
@@ -30,7 +30,7 @@ import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { findCouponTx, issueAutoCouponTx } from './coupons';
 import { loadTemplate, noticeTemplate, orderTemplateOutcome, worker } from './order-followup';
-import { lockContactNudgesTx, recentReorderTx } from './marketing-gap';
+import { lockContactNudgesTx, recentNudgeTx, recentReorderTx } from './marketing-gap';
 import { rfmReady } from './rfm';
 import { rfmSegmentsEnabled } from './rfm-config';
 import { shopBaseUrlTx } from './shop-base-url';
@@ -358,7 +358,7 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
     const [{ recent }] = await tx.$queryRaw<{ recent: boolean }[]>`SELECT EXISTS (SELECT 1 FROM contact_nudges WHERE account_id=${accountId}::uuid
       AND contact_id=${contactId}::uuid AND kind=${WINBACK_NUDGE_KIND} AND subject_key<>${orderId} AND status IN ('pending','sent','outcome_unknown')
       AND GREATEST(created_at, COALESCE(settled_at, created_at)) > ${daysBefore(now, LIMITS.capDays)}) AS recent`;
-    if (recent || await recentReorderTx(tx, accountId, contactId)) return skip('cooldown');
+    if (recent || await recentReorderTx(tx, accountId, contactId) || await recentNudgeTx(tx, accountId, contactId, ['product_pick'])) return skip('cooldown');
 
     if (await isSuspended(tx, accountId)) return skip('workspace_suspended');
     if (!resolveContactSendTarget(contact)) return skip('no_address');
@@ -413,10 +413,11 @@ export async function handleWinbackJob(accountId: string, { orderId, confirmed }
   const conversationId = p.conversationId
     ?? await resolveBuyerConversation(accountId, { contactId: p.send.contactId, phone: p.phone, configId: p.configId });
   if (!conversationId) return settle('skipped', 'no_conversation');
-  // Once more just before the send: the row may have been claimed by an earlier attempt, before a reorder reminder went out.
+  // Once more just before the send: the row may have been claimed by an earlier attempt, before another reminder went out.
   const held = await worker(accountId, async (tx) => {
     await lockContactNudgesTx(tx, accountId, p.send.contactId);
-    if (await recentReorderTx(tx, accountId, p.send.contactId)) return closeTx(tx, accountId, orderId, 'skipped', 'cooldown');
+    if (await recentReorderTx(tx, accountId, p.send.contactId) || await recentNudgeTx(tx, accountId, p.send.contactId, ['product_pick']))
+      return closeTx(tx, accountId, orderId, 'skipped', 'cooldown');
     // Now it counts for the reorder reminder, also when it was claimed days ago.
     await tx.$executeRaw`UPDATE contact_nudges SET updated_at=now()
       WHERE account_id=${accountId}::uuid AND kind=${WINBACK_NUDGE_KIND} AND subject_key=${orderId} AND status='pending'`;
