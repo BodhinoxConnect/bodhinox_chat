@@ -82,6 +82,8 @@ export const BULK_JOB_TYPES = [
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
   'email_tools.push',
+  // Backlog 276: what waits for a workspace's CleverTap project (calls of up to 10 s each), and one person of a CleverTap webhook call.
+  'clevertap.push', 'clevertap.receive',
   // v2.3-a: one SMS (a call of up to 15 s to the provider), and one delivery report (a campaign brings thousands).
   'sms.send', 'sms.report',
   // v2.3-d: one backup SMS (a wait for the provider's pace, then a call of up to 15 s); a campaign can bring a thousand.
@@ -159,7 +161,7 @@ export const TIMER_JOB_TYPES = [
  * pass (A01 225) takes about 20 s in the bulk lane, and v3.4-c's ai.translate_message waits on the AI provider, so they run without one: the claim still takes one job per connection at a
  * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
  */
-const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete', 'sms.send', 'fallback.run', 'ai.translate_message']);
+const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'clevertap.push', 'inbox.chat_delete', 'sms.send', 'fallback.run', 'ai.translate_message']);
 export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
   (NO_RUN_LOCK.has(job.type) ? null : job.lane_key ?? null);
 

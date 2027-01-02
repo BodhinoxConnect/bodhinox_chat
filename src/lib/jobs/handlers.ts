@@ -183,6 +183,9 @@ export async function scheduleWork() {
   // IndiaMART enquiries (ie-g): the workspaces whose next pull is due; nothing while INDIAMART_ENABLED is off.
   await import('@/lib/integrations/indiamart/schedule').then((m) => m.scheduleIndiamartPulls())
     .catch(() => console.error('[worker] indiamart scheduling failed'));
+  // Backlog 276: workspaces with something to send to CleverTap, once a minute; nothing while CLEVERTAP_ENABLED is off.
+  await import('@/lib/integrations/clevertap/push').then((m) => m.scheduleClevertapPushes())
+    .catch(() => console.error('[worker] clevertap scheduling failed'));
   // Customer payments: every 10 minutes per workspace, reconcile unknown links and refunds (never re-sends).
   await import('@/lib/payments/reconcile-sweep').then((m) => m.scheduleReconcileSweeps())
     .catch(() => console.error('[worker] payment reconcile scheduling failed'));
@@ -1275,6 +1278,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'email_tools.push')
       // v2.4-g: one lead to Mailchimp (ids only), as a pending member; the push row and Mailchimp's idempotent upsert make a retry harmless.
       await (await import('@/lib/integrations/email-tools/push')).handleEmailToolPush(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'clevertap.push')
+      // Backlog 276: a workspace's waiting deletions, contacts and events; rows are claimed before each call and an unclear event is never sent again.
+      await (await import('@/lib/integrations/clevertap/push')).handleClevertapPush(accountId);
+    else if (job.type === 'clevertap.receive')
+      // Backlog 276: one person of a CleverTap webhook call (receipt id only); a settled receipt is a no-op.
+      await (await import('@/lib/integrations/clevertap/receive')).handleClevertapReceive(accountId, job.payload, job.attempts >= job.max_attempts);
     else if (job.type === 'sms.send')
       // v2.3-a: one SMS (its row's id); the row and its outbound intent make a retry harmless, an unclear answer waits for an admin.
       await (await import('@/lib/sms/send')).handleSmsSendJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

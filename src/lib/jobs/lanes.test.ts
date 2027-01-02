@@ -18,7 +18,7 @@ describe('worker lanes', () => {
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe', 'ai.call_details', 'ai.crm_proposals',
       'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'commerce.store_cod_cancel', 'automations.health_scan', 'instagram.caption_code_poll', 'instagram.next_post_poll',
       'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep', 'shopify.cancel_check', 'whatsapp.template_delete', 'api.contacts_bulk',
-      'commerce.product_pairs', 'commerce.product_pick_scan', 'commerce.product_pick']) expect(jobLane(type)).toBe('bulk');
+      'commerce.product_pairs', 'commerce.product_pick_scan', 'commerce.product_pick', 'clevertap.push', 'clevertap.receive']) expect(jobLane(type)).toBe('bulk');
   });
 
   it('reads per-lane slot counts (1 to 8) and keeps the defaults inside a pool of 10', () => {

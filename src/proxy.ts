@@ -12,6 +12,7 @@ import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled, webchatPopupsEnabled } from '@/lib/webchat/config';
 import { webFormsEnabled } from '@/lib/web-forms/config';
+import { clevertapEnabled, HOOK_PATH as CLEVERTAP_HOOK_PATH } from '@/lib/integrations/clevertap/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
@@ -144,6 +145,8 @@ export async function proxy(request: NextRequest) {
     // Incoming webhook links (v1.2-d, only while INCOMING_HOOKS_ENABLED is on): server to server, the token in the
     // path is the only credential, so a stray staff cookie must neither 401 nor demand the CSRF header.
     (incomingHooksEnabled() && pathname.startsWith('/api/hooks/in/')) ||
+    // CleverTap webhook campaigns (backlog 276, only while CLEVERTAP_ENABLED is on): the same, with the secret in a header.
+    (clevertapEnabled() && pathname.startsWith(CLEVERTAP_HOOK_PATH)) ||
     // The public status page (v1.4-n, only while it is served in the app): anonymous. Subscribe and confirm check their own Origin;
     // one-click unsubscribe is posted by mail providers, and its signed token can only unsubscribe.
     (pathname.startsWith('/api/public/status/') && statusPageMode() === 'in_app') ||

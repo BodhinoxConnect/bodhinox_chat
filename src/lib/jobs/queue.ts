@@ -104,6 +104,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
+  // Backlog 276: to and from CleverTap (inserted directly by lib/integrations/clevertap).
+  'clevertap.push', 'clevertap.receive',
   // v2.3-a: one SMS, and one delivery report about one (both inserted directly by lib/sms).
   'sms.send', 'sms.report',
   // v2.3-d: one backup SMS (inserted directly by lib/fallback/trigger).

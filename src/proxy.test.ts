@@ -339,6 +339,20 @@ describe('incoming webhook link exemption (v1.2-d)', () => {
   });
 });
 
+describe('CleverTap webhook address (backlog 276)', () => {
+  const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=jwt' } }));
+  afterEach(() => vi.unstubAllEnvs());
+  it('passes only that address, and only while the switch is on', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    vi.stubEnv('CLEVERTAP_ENABLED', 'true');
+    expect((await post(`/api/hooks/clevertap/${'a'.repeat(32)}`)).status).toBe(200);
+    expect((await post('/api/integrations/clevertap')).status).toBe(403);
+    vi.stubEnv('CLEVERTAP_ENABLED', '');
+    expect((await post(`/api/hooks/clevertap/${'a'.repeat(32)}`)).status).toBe(403);
+  });
+});
+
 describe('stop promotional SMS (v2.3-b)', () => {
   it('passes the button with a stale staff cookie to the route, whatever the switches say, and nothing that only looks like it', async () => {
     const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=stale' } }));
