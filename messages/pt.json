@@ -6357,7 +6357,7 @@
       "linkKey": "Chave do link ref",
       "linkData": "Dados extras do link ref",
       "productpick": "Produto recomendado",
-      "productPickHelp": "Produto recomendado: se nenhum servir para a pessoa e este campo estiver vazio, a mensagem não é enviada. O fluxo segue pelo caminho Falhou, se estiver conectado; senão, na próxima etapa.",
+      "productPickHelp": "Produto recomendado: se nenhum servir para a pessoa e este campo estiver vazio, a mensagem não é enviada. O fluxo segue pelo caminho Falhou, se estiver conectado; senão, na próxima etapa. Sem o caminho Falhou, uma etapa que espera uma resposta encerra o fluxo.",
       "productlink": "Link do produto recomendado"
     },
     "saveTo": {

@@ -6357,7 +6357,7 @@
       "linkKey": "Clave del enlace ref",
       "linkData": "Datos adicionales del enlace ref",
       "productpick": "Producto recomendado",
-      "productPickHelp": "Producto recomendado: si ninguno encaja con la persona y este campo está vacío, el mensaje no se envía. El flujo sigue por la ruta Fallido si está conectada; si no, en el paso siguiente.",
+      "productPickHelp": "Producto recomendado: si ninguno encaja con la persona y este campo está vacío, el mensaje no se envía. El flujo sigue por la ruta Fallido si está conectada; si no, en el paso siguiente. Sin la ruta Fallido, un paso que espera una respuesta termina el flujo.",
       "productlink": "Enlace al producto recomendado"
     },
     "saveTo": {

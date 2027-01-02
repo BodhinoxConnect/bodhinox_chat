@@ -25,7 +25,7 @@ import { type SendTemplateNodeConfig, type FlowNodeRow, type FlowRunRow, type Se
 import { cardWaits, nodeCards, templateWaits } from "./helpers";
 import { type AdminClient, loadRunGraph, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
-import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
+import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textUnlessNoPick, textValues } from "./control";
 import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { BlankMessageError } from "@/lib/instagram/errors";
 import { skipOpener } from "./opener";
@@ -458,7 +458,8 @@ async function backUpTemplate(db: AdminClient, run: FlowRunRow, node: FlowNodeRo
       marketing: countsAsMarketing((await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language)).row?.category),
       lookup: async (rule) => {
         const ws = await textValues(run, JSON.stringify(rule.steps.map((s) => s.values)));
-        return (v) => (v.type === "static" ? interpolateVars(v.value, run.vars, ws) : "");
+        // An empty value refuses that SMS or email (missing_value).
+        return (v) => (v.type === "static" ? textUnlessNoPick(v.value, run.vars, ws) : "");
       },
     }));
   if (started || !refused) return started;

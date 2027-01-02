@@ -780,6 +780,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       expect(calls(fetchMock, '/messages')).toHaveLength(1);
     });
 
+    it('an opener that needs a recommended product nobody has: an open chat skips it as ever, else the flow ends (backlog 357)', async () => {
+      const list = nodes(false).map((n) => (n.node_key === 'pr' ? { ...n, config: { ...n.config, text: 'See {{contact.productpick}}', alt_texts: [] } } : n));
+      const open = await start(false, true, list);
+      expect(calls(fetchMock, '/messages')).toEqual([LINK(open.commenter)]);
+      const closed = await start(false, false, list);
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+      expect(closed.run).toMatchObject({ status: 'completed', end_reason: 'no_recommended_product' });
+    });
+
     it('not open, or switched off: the opener goes as one private reply, always as text', async () => {
       const closed = await start(false, false);
       expect(calls(fetchMock, '/messages')).toEqual([TEXT(closed.commentId, closed.run.id)]);

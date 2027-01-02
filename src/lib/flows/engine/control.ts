@@ -93,9 +93,14 @@ export async function lacksPick(run: Pick<FlowRunRow, "account_id" | "contact_id
   return !pick && !sent.size;
 }
 
+/** A filled-in text that goes along with something that is sent anyway (a payment, a backup SMS): empty when its recommended product is missing. */
+export function textUnlessNoPick(text: string, vars: Record<string, unknown>, ws: Record<string, string>): string {
+  return needsPick(text) && !(ws as WithContact)[CONTACT_VALUES]?.fields?.productpick ? "" : interpolateVars(text, vars, ws);
+}
+
 /** Why a step's message was left out (event and Failed path). */
 export const NO_PICK_REASON = "no_recommended_product";
-/** A payment step is not among them: a payment is never dropped for want of a recommendation. */
+/** A payment step is not among them: a payment is never dropped for want of a recommendation, only its text (textUnlessNoPick). */
 const PICK_STEPS: ReadonlySet<string> = new Set([...SEND_FAILURE_NODE_TYPES, "ig_private_reply"]);
 
 /** lacksPick for a message step. Its backup SMS and the actions after an answer are not part of the message. */

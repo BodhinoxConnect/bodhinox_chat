@@ -21,7 +21,7 @@ import { resolveFallbackPolicy } from "../fallback";
 import { type PaymentLinkNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRunRow, type ParsedInbound } from "../types";
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, loadRunGraph, logEvent, runFallbackPolicy, storedInstagramUsername } from "./run";
-import { endRun, interpolateOptionalVars, interpolateVars, scheduleReplyTimeout, stoppedOnInstagram, textValues } from "./control";
+import { endRun, interpolateVars, scheduleReplyTimeout, stoppedOnInstagram, textUnlessNoPick, textValues } from "./control";
 import { parkAfterLimit } from "./limit-hold";
 import { advanceFromNodeKey, claimReplyTransition, closeActiveRun, lostReplyRace } from "../engine";
 
@@ -62,7 +62,7 @@ export async function setRunVars(db: AdminClient, run: FlowRunRow, patch: Record
 export async function sendPaymentLinkText(run: FlowRunRow, node: FlowNodeRow, url: string, attempt: number): Promise<string> {
   const cfg = node.config as unknown as PaymentLinkNodeConfig;
   const ws = await textValues(run, cfg.message ?? "");
-  const message = interpolateVars(cfg.message ?? "", run.vars, ws);
+  const message = textUnlessNoPick(cfg.message ?? "", run.vars, ws);
   const text = paymentLinkMessageText(message, url);
   // On Instagram this goes out as a card with a "Pay now" button (payment-card.ts); on WhatsApp it is the text.
   const { whatsapp_message_id } = await flowSend(run, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${attempt}`, { kind: "payment_link", args: {
@@ -157,12 +157,12 @@ export async function startPaymentLinkNode(
     }
   }
   const expireBy = new Date(Date.now() + (await paymentLinkExpiryMinutes(db, run, cfg)) * 60_000);
-  const description = interpolateOptionalVars(cfg.description, run.vars, ws) || null;
+  const description = textUnlessNoPick(cfg.description ?? "", run.vars, ws) || null;
   const referenceId = flowPaymentReference(run.id, node.node_key, run.transition_seq ?? 0);
   let fallbackReason: string | null = null;
   // A replay after a fallback stays on the link it already made.
   if (cfg.method === "pay_in_chat" && (await runChannel(run)) === "whatsapp" && !(await findLinkByReference(run.account_id, referenceId))) {
-    const message = interpolateVars(cfg.message ?? "", run.vars, await textValues(run, cfg.message ?? ""));
+    const message = textUnlessNoPick(cfg.message ?? "", run.vars, await textValues(run, cfg.message ?? ""));
     const started = await startPayInChat(db, run, node, { amountMinor, currency, order, description, message, expireBy });
     if (started.kind !== "fallback") return started;
     fallbackReason = started.reason;

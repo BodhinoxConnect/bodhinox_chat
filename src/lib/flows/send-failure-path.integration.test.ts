@@ -185,6 +185,46 @@ describe.skipIf(!ownerUrl || !workerUrl)('Failed path of a message step (Postgre
       expect(texts()).toEqual(['Backup']);
     });
 
+    const QUESTION = { prompt_text: PICK, var_key: 'answer' }, TAP = { buttons: [{ index: 0, title: 'Yes', reply_id: 'yes', next_node_key: 'second' }] };
+    it.each([['collect_input', QUESTION], ['send_template', TAP]] as const)('%s waits for an answer: left out it ends the flow, or takes the connected Failed path', async (type, extra) => {
+      const waiting = async (more: Record<string, unknown> = {}) => {
+        const id = await pickFlow('send_template', { ...extra, ...more });
+        await q("UPDATE flow_nodes SET node_type=$2 WHERE flow_id=$1 AND node_key='first'", [id, type]);
+        return addRun(id);
+      };
+      const run = await waiting();
+      await fire(run);
+      expect([h.template.mock.calls.length, texts(), await intents(run), await leftOut(run)]).toEqual([0, [], [], [{ node_key: 'first' }]]);
+      expect(await runRow(run)).toEqual({ status: 'completed', end_reason: 'no_recommended_product', vars: {} });
+      const failed = await waiting({ failure_next: 'backup' });
+      await fire(failed);
+      expect([h.template.mock.calls.length, texts()]).toEqual([0, ['Backup']]);
+      expect(await runRow(failed)).toMatchObject({ status: 'completed', vars: { last_error_code: 'no_recommended_product' } });
+      // The Failed path switched off: ends, not the next step.
+      vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', '');
+      const off = await waiting({ failure_next: 'backup' });
+      await fire(off);
+      expect([texts(), (await runRow(off)).end_reason]).toEqual([['Backup'], 'no_recommended_product']);
+    });
+
+    it('the backup SMS of a template: a value that needs the product is empty (so the SMS is refused), the others stay', async () => {
+      vi.stubEnv('SMS_ENABLED', 'true');
+      vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+      vi.stubEnv('SEND_FALLBACK_ENABLED', 'true');
+      h.template.mockRejectedValue(refuse(131026));
+      const values = { a: { type: 'static', value: 'See {{contact.productpick}}' }, b: { type: 'static', value: 'See {{contact.productpick|our shop}}' } };
+      const backup = () => pickFlow('send_template', { body_params: ['Hi'], fallback_rule: { steps: [{ channel: 'sms', template_id: randomUUID(), values }], on_marketing_limit: false } });
+      const stored = async (run: string) => (await q('SELECT values FROM message_fallbacks WHERE source_id=$1', [run])).map((row) => row.values.values);
+      const none = await addRun(await backup());
+      await fire(none);
+      expect(await stored(none)).toEqual([{ a: '', b: 'See our shop' }]);
+      await fits(true);
+      const some = await addRun(await backup());
+      await fire(some);
+      expect(await stored(some)).toEqual([{ a: 'See Blue mug', b: 'See Blue mug' }]);
+      await fits(false);
+    });
+
     it('goes out with a fallback, with a product, and not with the switch off', async () => {
       const text = 'Try {{contact.productpick|our shop}}';
       await fire(await addRun(await pickFlow('send_message', { text })));

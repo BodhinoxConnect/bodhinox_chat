@@ -49,6 +49,7 @@ vi.mock("@/lib/payments/links", async (original) => ({
 }));
 
 import { dispatchInboundToFlows } from "./engine";
+import { engineSendText } from "./meta-send";
 
 const order = (id: string, contactId: string, totalMinor: bigint) => ({
   id, account_id: "acct-1", contact_id: contactId, status: "awaiting_payment", currency: "INR",
@@ -103,6 +104,16 @@ describe("payment_link with link_order", () => {
     expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 49_950, currency: "INR", orderId: OWN, contactId: "ct-1", conversationId: "cv-1" });
     expect(errors()).toEqual([]);
   });
+});
+
+it("a payment whose text needs a recommended product goes out without that text when there is none (backlog 357)", async () => {
+  const pay = h.tables.flow_nodes.find((n) => n.node_key === "pay") as { config: Record<string, unknown> };
+  pay.config = { ...pay.config, message: "Also see {{contact.productpick}}", description: "With {{contact.productpick}}" };
+  await say("pay");
+  await say(OWN);
+  expect(h.create.mock.calls.map(([input]) => input.description)).toEqual([null]);
+  expect(vi.mocked(engineSendText).mock.lastCall?.[0].text).toBe("https://rzp.io/l/x");
+  expect(errors()).toEqual([]);
 });
 
 describe("payment_link with an amount the customer typed", () => {

@@ -112,6 +112,7 @@ import {
   matchReplyId,
   isAutoAdvancing,
   isSuspending,
+  waitsForAnswer,
   isTerminal,
   evaluateConditionPredicate,
 } from "./engine";
@@ -289,6 +290,16 @@ describe("node classification helpers", () => {
     expect(isSuspending("set_tag")).toBe(false);
     expect(isSuspending("handoff")).toBe(false);
     expect(isSuspending("end")).toBe(false);
+  });
+
+  it("waitsForAnswer looks at the buttons of a step too (backlog 357)", () => {
+    const waits = (node_type: string, config: Record<string, unknown> = {}) => waitsForAnswer({ node_type, config });
+    const tap = { type: "postback", title: "Yes", reply_id: "yes", next_node_key: "a" }, link = { type: "web_url", title: "Shop", url: "https://x.test" };
+    for (const type of ["send_buttons", "send_list", "send_form", "collect_input", "ask_media", "ask_location", "ask_address"]) expect(waits(type)).toBe(true);
+    for (const type of ["send_message", "send_media", "send_product", "send_location", "send_sms"]) expect(waits(type)).toBe(false);
+    expect([waits("send_template"), waits("send_template", { buttons: [tap] })]).toEqual([false, true]);
+    expect([waits("send_card", { card: { buttons: [link] } }), waits("send_card", { card: { buttons: [tap] } }), waits("send_gallery", { cards: [{}, { buttons: [tap] }] })]).toEqual([false, true, true]);
+    expect([waits("ig_private_reply", { opt_in_label: " " }), waits("ig_private_reply", { opt_in_label: "Send it" })]).toEqual([false, true]);
   });
 
   it("isTerminal covers handoff + end", () => {

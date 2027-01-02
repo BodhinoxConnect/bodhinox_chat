@@ -36,7 +36,7 @@ import { productCardsEnabled } from "./product-cards-flag";
 import { sendProductCard } from "./engine/product-card";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
-import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
+import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits, waitsForAnswer } from "./engine/helpers";
 import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername, stricterLimit } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
 import { isFlowSettingsUnread } from "./settings";
@@ -50,7 +50,7 @@ import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
-import { afterOpener } from "./engine/opener";
+import { afterOpener, skipOpener } from "./engine/opener";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { holdForLimit, parkIfPaused, StepStoppedError } from "./engine/limit-hold";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
@@ -65,7 +65,7 @@ import { withIntentVariant } from "@/lib/jobs/intent-variant";
 // without a database / Meta mock.
 // ============================================================
 
-export { SKIP_REPLY_ID, cardPostbackRoutes, cardWaits, closureForActiveRun, entryTriggerTexts, evaluateConditionPredicate, isAskNode, isAutoAdvancing, isSuspending, isTerminal, matchReplyId, messageText, nodeCards, nodeDelaySeconds, nodeTimeout, staleSince, templateWaits } from "./engine/helpers";
+export { SKIP_REPLY_ID, cardPostbackRoutes, cardWaits, closureForActiveRun, entryTriggerTexts, evaluateConditionPredicate, isAskNode, isAutoAdvancing, isSuspending, isTerminal, matchReplyId, messageText, nodeCards, nodeDelaySeconds, nodeTimeout, staleSince, templateWaits, waitsForAnswer } from "./engine/helpers";
 export type { ActiveRunClosure, RunStaleFields } from "./engine/helpers";
 export { flowListensOnConversation, flowListensOnNumber, loadRunGraph } from "./engine/run";
 export { CONNECT_HOPS_VAR, MAX_CONNECT_HOPS, formAnswerVars, igProfileValue } from "./engine/crm";
@@ -205,15 +205,18 @@ async function advanceSteps(
     }
 
     // Backlog 357: a message that shows the recommended product, without a fallback, to a person no product fits: left out, like a template
-    // the person may not get. The Failed path when it is connected, else the next step. Before the step's outbound intent.
+    // the person may not get. The Failed path when it is connected, else the next step; a step that waits for an answer ends the flow instead,
+    // because nobody was asked. Before the step's outbound intent.
     if (await stepLacksPick(run, node)) {
-      const failure = await takeSendFailurePath(db, run, node, NO_PICK_REASON);
+      // An opener that an open chat skips (backlog 254) asks nothing: its content goes out as ever.
+      const failure = (node.node_type === "ig_private_reply" ? await skipOpener(db, run, node) : null)
+        ?? await takeSendFailurePath(db, run, node, NO_PICK_REASON);
       if (failure) {
         currentKey = failure;
         continue;
       }
       await logEvent(db, run.id, "error", node.node_key, { reason: NO_PICK_REASON, node_type: node.node_type });
-      if (!node.config.next_node_key) {
+      if (!node.config.next_node_key || waitsForAnswer(node)) {
         await endRun(db, run.id, "completed", NO_PICK_REASON);
         return { outcome: "completed" };
       }

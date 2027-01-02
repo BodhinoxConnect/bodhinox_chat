@@ -242,6 +242,12 @@ export function templateWaits(config: Record<string, unknown>): boolean {
   return ((config as unknown as SendTemplateNodeConfig).buttons ?? []).length > 0;
 }
 
+/** Whether this very step, as it is set up, asks the customer something and waits for the answer. */
+export function waitsForAnswer(node: { node_type: string; config: Record<string, unknown> }): boolean {
+  return isSuspending(node.node_type) || cardWaits(node) || (node.node_type === "send_template" && templateWaits(node.config))
+    || (node.node_type === "ig_private_reply" && typeof node.config.opt_in_label === "string" && node.config.opt_in_label.trim() !== "");
+}
+
 /** Nodes that end the run. */
 export function isTerminal(node_type: string): boolean {
   return node_type === "handoff" || node_type === "end" || node_type === "connect_flow";
