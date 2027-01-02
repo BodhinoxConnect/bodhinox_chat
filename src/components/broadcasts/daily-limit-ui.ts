@@ -18,8 +18,9 @@ const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:
 export const waitsForNextDay = (b: Pick<Broadcast, 'status' | 'waiting_until'>, now = new Date()): boolean =>
   b.status === 'sending' && !!b.waiting_until && new Date(b.waiting_until) > now;
 
-/** Whether "Go on now" can do anything: people who wait for their own time (backlog 92) are never sent to before it. */
-export const canGoOnNow = (b: Pick<Broadcast, 'status' | 'waiting_until' | 'waiting_reason'>): boolean => waitsForNextDay(b) && b.waiting_reason !== 'local_time';
+/** Whether "Go on now" can do anything: people who wait for their own time (backlog 92), or whose Instagram account is limited (backlog 262), are never sent to before it. */
+export const canGoOnNow = (b: Pick<Broadcast, 'status' | 'waiting_until' | 'waiting_reason' | 'channel'>): boolean =>
+  waitsForNextDay(b) && b.waiting_reason !== 'local_time' && b.channel !== 'instagram';
 
 /** "Goes on tomorrow at 09:00", by the workspace's calendar. `t` is Campaigns.dailyLimit, `format` useWorkspaceTime().formatDate. */
 export function goesOnText(until: string, t: Translate, timeZone: string, format: (value: string, style: DateStyle) => string, now = new Date()): string {

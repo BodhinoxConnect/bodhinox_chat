@@ -7,6 +7,7 @@ import { postCommentPublicReply } from "@/lib/instagram/private-reply";
 import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
 import { BACKUP_REPLY_VAR, usablePublicReplies } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
+import { nextPostRunVars } from "@/lib/instagram/next-posts";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
 import { effectiveFlow, loadPublishedVersions } from "../versions";
@@ -354,6 +355,7 @@ export async function startCommentFlow(args: {
     vars: { ig_comment_event_id: eventId, ig_comment_id: event.comment_id, ...(event.media_id ? { ig_media_id: event.media_id } : {}),
       // v2.4-c: the ad's id (an id only) when an "any of my ads" trigger matched; such a run never resolves a "next post" trigger.
       ...(event.ad_id && comment?.any_ad === true ? { ig_ad_id: event.ad_id } : {}),
+      ...nextPostRunVars(effectiveTriggers(graph.flow), matched.config),
       ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}),
       ...(backupOnly && instagramBackupPublicReplyEnabled() ? { [BACKUP_REPLY_VAR]: args.trigger ?? 0 } : {}) },
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),

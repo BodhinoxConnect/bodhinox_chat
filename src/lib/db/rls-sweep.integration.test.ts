@@ -570,6 +570,21 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       worker_inserts: true, worker_changes: false, app_lists: false, worker_lists: true }]);
   });
 
+  it("[TEN-01] covers the posts given to the line (backlog 270): forced RLS, members read, only the worker inserts, nobody updates or deletes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        has_table_privilege('bodhinox_worker', c.oid, 'UPDATE,DELETE,TRUNCATE') AS worker_changes,
+        has_function_privilege('bodhinox_app', 'crm_instagram_next_post_accounts()', 'EXECUTE') AS app_lists,
+        has_function_privilege('bodhinox_worker', 'crm_instagram_next_post_accounts()', 'EXECUTE') AS worker_lists
+      FROM pg_class c WHERE c.oid = 'instagram_next_post_bindings'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_insert"], app_reads: true, app_writes: false,
+      worker_inserts: true, worker_changes: false, app_lists: false, worker_lists: true }]);
+  });
+
   it("[TEN-01] covers the public reply turns (v3.3-a): forced RLS, members read, only the worker writes and it never deletes; the app role reads the minimum", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,

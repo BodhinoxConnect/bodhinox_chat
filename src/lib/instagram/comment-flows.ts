@@ -6,7 +6,8 @@ import { flowOrderOf, placeIn } from '@/lib/flows/settings';
 import type { FlowRow, IgCommentTriggerConfig } from '@/lib/flows/types';
 import { captionCodeBinding } from './caption-codes';
 import { isNextPost, triggerPostMatch, type MediaTime } from './comment-matching';
-import { igAdCommentsEnabled, igCommentMatchV2Enabled, igPostBindingsEnabled } from './config';
+import { igAdCommentsEnabled, igCommentMatchV2Enabled, igCommentSellingEnabled, igPostBindingsEnabled } from './config';
+import { flowsNextInLineFor, nextPostOf } from './next-posts';
 
 /** The workspace and its Instagram account. */
 interface Owner { accountId: string; instagramAccountId: string }
@@ -62,10 +63,14 @@ export function triggersOfType<T>(flow: CommentFlowRow, triggerType: string): Ar
     ? [{ index, config: trigger.config as unknown as T }] : []));
 }
 
-/** The post a "next post" or caption-code trigger is bound to on this account; null while it waits, and for every other scope. */
-export async function boundPost(tx: TenantTransaction, owner: Owner, flowId: string, config: IgCommentTriggerConfig): Promise<string | null> {
+/**
+ * The post a "next post" or caption-code trigger is bound to on this account; null while it waits, and for every other scope.
+ * `draft`: a draft tested by its commenter, which never stands in the line for the next posts (backlog 270).
+ */
+export async function boundPost(tx: TenantTransaction, owner: Owner, flowId: string, config: IgCommentTriggerConfig, draft = false): Promise<string | null> {
   if (config.post_scope === 'next' && !config.resolved_media_id && typeof config.next_after === 'string'
     && Number.isFinite(Date.parse(config.next_after))) {
+    if (igCommentSellingEnabled() && !draft) return nextPostOf(tx, owner.accountId, flowId, config);
     // The next post is the one the flow's first comment run started on (that run carries the media id).
     const [first] = await tx.$queryRaw<{ media_id: string | null }[]>`SELECT vars->>'ig_media_id' AS media_id
       FROM flow_runs WHERE account_id=${owner.accountId}::uuid AND flow_id=${flowId}::uuid
@@ -87,15 +92,19 @@ export interface PostFlow { id: string; fit: 'chosen' | 'every' }
 /**
  * A06 (130): the live and stopped flows whose published version listens on comments under this post, whatever the comment
  * says. `recent`: the account's newest posts, which decide a "next post" that no comment has settled yet, as in private-reply.ts.
+ * Backlog 270: with the line, only the flow whose turn it is gets such a post; a stopped one is not in the line.
  */
 export async function flowsForPost(tx: TenantTransaction, owner: Owner, mediaId: string, recent: readonly MediaTime[]): Promise<PostFlow[]> {
   const facts = { instagramAccountId: owner.instagramAccountId, mediaId, adId: null, adCommentsEnabled: igAdCommentsEnabled(), matchV2Enabled: igCommentMatchV2Enabled() };
   const found: PostFlow[] = [];
+  let inLine: Set<string> | null = null;
   for (const flow of await commentFlowRows(tx, owner, 'ig_comment', ['instagram', 'any'], '', true)) {
     let fit: PostFlow['fit'] | null = null;
     for (const { config } of triggersOfType<IgCommentTriggerConfig>(flow, 'ig_comment')) {
       const match = triggerPostMatch(config, facts, await boundPost(tx, owner, flow.id, config));
-      if (match === 'no' || (match === 'check' && !isNextPost(mediaId, recent, config.next_after))) continue;
+      if (match === 'no') continue;
+      if (match === 'check' && !(igCommentSellingEnabled() ? (inLine ??= await flowsNextInLineFor(tx, owner, mediaId, recent)).has(flow.id)
+        : isNextPost(mediaId, recent, config.next_after))) continue;
       fit = config.post_scope === 'any' ? fit ?? 'every' : 'chosen';
     }
     if (fit) found.push({ id: flow.id, fit });

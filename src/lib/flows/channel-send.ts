@@ -302,9 +302,11 @@ async function prepare(target: InstagramTarget, send: FlowSend, ctx: InstagramSe
     }
     case 'cards': {
       const { cards } = send.args;
-      checkInstagramCards(target, cards, ctx);
+      // A picture uploaded here (backlog 254) gets a link Instagram can open; the message keeps our own address.
+      const signed = await Promise.all(cards.map(async (card) => (card.imageUrl ? { ...card, imageUrl: await providerMediaUrl(send.args.accountId, card.imageUrl) } : card)));
+      checkInstagramCards(target, signed, ctx);
       return {
-        deliver: (c) => sendInstagramCards(target, cards, c),
+        deliver: (c) => sendInstagramCards(target, signed, c),
         row: {
           content_type: 'interactive',
           content_text: cards[0]?.title ?? null,

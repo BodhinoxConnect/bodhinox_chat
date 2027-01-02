@@ -5032,7 +5032,8 @@
         },
         "send_product": {
           "label": "Single product",
-          "blurb": "Shows one product from your WhatsApp catalogue"
+          "blurb": "Shows one product from your WhatsApp catalogue",
+          "blurbInstagram": "Sends a product of your shop as a card"
         },
         "send_product_list": {
           "label": "Multi-product",
@@ -5825,7 +5826,18 @@
         },
         "reel": "Reel",
         "noReels": "No reels here yet. Load more or publish a reel.",
-        "loadMore": "Load more"
+        "loadMore": "Load more",
+        "postLink": "Paste the link of a post or reel",
+        "postLinkAdd": "Add",
+        "postLinkBad": "This is not a link to an Instagram post or reel. Copy the link from the post itself.",
+        "postLinkMissing": "This post was not found on this Instagram account.",
+        "postLinkOld": "This post is too old to be found by its link. Only the newest 400 posts are searched.",
+        "nextFirst": "First in line: your next new post starts this automation.",
+        "nextPlace": "Number {place} in line for your new posts. Each new post goes to the automation that has waited longest.",
+        "nextNotLive": "This automation joins the line for your new posts when it is live.",
+        "nextLinked": "Linked to its post. New posts go to the next automation in line.",
+        "postsFull": "No more than {max} posts can be chosen here. Take one out, then add this link.",
+        "nextAgain": "Wait for a new post"
       },
       "igStoryReply": {
         "help": "Starts when someone replies to one of your stories.",
@@ -6025,7 +6037,17 @@
         "optInTooLong": "Keep the button text under {max} characters.",
         "onlyOne": "A comment gets one private reply. Use this step once on each path.",
         "noDmWithoutOptIn": "Instagram doesn’t let more messages through until the person answers. Add an opening button to the private reply.",
-        "bytesLeft": "{count, plural, one {# byte left} other {# bytes left}}"
+        "bytesLeft": "{count, plural, one {# byte left} other {# bytes left}}",
+        "opener": "Opening message",
+        "openerText": "Text",
+        "openerCard": "Picture card",
+        "cardNote": "After a comment people get the text above, because Instagram documents only text for the first message to a commenter. The card goes to people who start this flow with a message.",
+        "cardNeedsButton": "A picture card needs an opening button.",
+        "skipOpen": "Skip this message when the chat is already open",
+        "skipOpenHelp": "After a comment, people who wrote to you in the last 24 hours get the next step right away. If their 24 hours end before anything is sent, they get this message after all. It is never skipped when the flow starts from a message, or when a Connect flow step comes later.",
+        "sellingOff": "These choices are not switched on yet. The text is sent to everybody.",
+        "cardPicture": "Upload the picture here: PNG or JPEG, up to 8 MB.",
+        "cardUpload": "Upload a picture"
       },
       "card": {
         "title": "Title",
@@ -6643,7 +6665,8 @@
       "noComments": "No comments to run on.",
       "back": "Back",
       "close": "Close",
-      "failed": "Something went wrong. Try again."
+      "failed": "Something went wrong. Try again.",
+      "openChat": "{count} answered in the open chat"
     },
     "webchat": {
       "title": "Flows",
@@ -11526,7 +11549,8 @@
       "backupEmailNeedsSubject": "Enter a subject for the email.",
       "backupEmailNeedsText": "Enter the text of the email.",
       "backupEmailTooLong": "This text is too long. Shorten it.",
-      "backupEmailValue": "This text names a value that cannot be used here. Take it out, or insert the value again."
+      "backupEmailValue": "This text names a value that cannot be used here. Take it out, or insert the value again.",
+      "commerceButtonTooLong": "Button text can be at most {max} characters."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -14068,7 +14092,10 @@
         "removeSection": "Remove section",
         "removeProduct": "Remove {id}",
         "addSection": "Add section",
-        "numberHelp": "Sent from the chat's WhatsApp number, using the catalogue linked to it. Needs an open 24-hour window."
+        "numberHelp": "Sent from the chat's WhatsApp number, using the catalogue linked to it. Needs an open 24-hour window.",
+        "viewProduct": "View product",
+        "buttonText": "Button text (optional, up to {max} characters)",
+        "cardHelp": "The card shows the product's picture, name and price as they are when it is sent. The button opens its page in your shop, which must be published and open to everyone. A product that is hidden, deleted or sold out is not sent."
       },
       "sendDialog": {
         "messageLabel": "Message",
@@ -15542,7 +15569,8 @@
           "stockHistory": "Stock history",
           "searchListing": "Search engine listing",
           "video": "Video",
-          "related": "Related products"
+          "related": "Related products",
+          "pageTexts": "Texts on the product page"
         },
         "invalid": {
           "sku": "Letters, digits, dot, dash or underscore (up to 64).",
@@ -15641,7 +15669,11 @@
         "relatedRemove": "Remove {name}",
         "relatedAdd": "Add a product",
         "relatedSearch": "Search by name",
-        "relatedNone": "No other product matches."
+        "relatedNone": "No other product matches.",
+        "highlights": "Highlights",
+        "highlightsHint": "Short lines under the name on the product page, one per line. Up to {max} characters in all.",
+        "buyButtonText": "Buy button text",
+        "buyButtonTextHint": "Replaces \"Add to cart\" on this product's page. Up to {max} characters."
       },
       "list": {
         "selected": "{count, plural, one {# selected} other {# selected}}",
@@ -30154,7 +30186,8 @@
         "forbidden": "You don't have permission to change this. Ask an admin.",
         "failed": "Couldn't save. Check your connection and try again."
       }
-    }
+    },
+    "convertedProduct": "Instagram sends a product as a card from your shop: choose the product again. The step's message and footer are not sent."
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -30411,7 +30444,16 @@
       "costCapMissing": "Enter a valid cost cap amount, or turn the cost cap off, to send.",
       "costCapUnavailable": "Cannot estimate the cost of this template, so a cap cannot be set",
       "costCapMonth": "Workspace limit this month: {spent} of {cap} (estimate)",
-      "cancelRemainingBack": "Go back"
+      "cancelRemainingBack": "Go back",
+      "onlyOptedIn": "Only people who opted in",
+      "onlyOptedInHint": "Leaves out everyone without a WhatsApp opt-in on their contact. Checked again right before each message.",
+      "countries": "Only these countries",
+      "countriesHint": "Told from the country code of the phone number. While a country is chosen, people whose country is not known are left out.",
+      "allCountries": "All countries",
+      "limitsOff": "These choices are not available right now. Remove them to go on; the campaign then reaches more people.",
+      "addCountry": "Add a country",
+      "removeCountry": "Remove {country}",
+      "plusOne": "{countries} and other +1 countries"
     },
     "replies": {
       "title": "Replies to this campaign",
@@ -30648,7 +30690,8 @@
         "best": "Each person gets it at their best time, or at {time} where they are; never at or after {latest}."
       },
       "nextTry": "Next try: {when}",
-      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send."
+      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send.",
+      "instagramHint": "Instagram limits this account now. The people left get the message by themselves afterwards, if their 24-hour window is still open then."
     },
     "organise": {
       "archivedTab": "Archived",

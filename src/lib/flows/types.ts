@@ -572,9 +572,12 @@ export type EndNodeConfig = Record<string, never>;
  * flow survives re-syncs; texts may use {{vars.X}}.
  */
 export interface SendProductNodeConfig extends SendFailurePort {
+  /** On Instagram (backlog 304) the SKU of a product of our own shop; the two are the same id. */
   product_retailer_id: string;
   body_text?: string;
   footer_text?: string;
+  /** Instagram only: the words on the card's button; "View product" when empty. */
+  button_text?: string;
   next_node_key: string;
 }
 
@@ -764,6 +767,11 @@ export interface IgPrivateReplyNodeConfig {
   /** Quick-reply title (≤ 20 characters). */
   opt_in_label?: string;
   next_node_key: string;
+  /** Backlog 254: 'card' sends `card` with the opening button instead of the text, except as the private reply to a comment (always text). */
+  opener?: "text" | "card";
+  card?: Pick<IgCard, "title" | "subtitle" | "image_url">;
+  /** Backlog 254: with an opening button, skip this message while the person's 24-hour window is open. Absent = always sent. */
+  skip_when_open?: boolean;
 }
 
 /** One card (generic template), then auto-advance. Postback buttons route like send_buttons. */

@@ -64,6 +64,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram insights on Postg
     await comment(A, igA, '100', '2026-10-04T10:00:00Z', { status: 'rejected' });
     // Post 200: one comment, no flow.
     await comment(A, igA, '200', '2026-10-05T10:00:00Z');
+    // Post 300: answered in the chat that was open (backlog 254), and its link opened.
+    await comment(A, igA, '300', '2026-10-06T10:00:00Z', { status: 'open_chat', click: '2026-10-06T10:01:00Z' });
     // Outside the range (both sides).
     await comment(A, igA, '100', '2026-09-30T23:59:59Z', { status: 'sent' });
     await comment(A, igA, '100', '2026-10-08T00:00:00Z', { status: 'sent' });
@@ -91,17 +93,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram insights on Postg
 
   it('counts each step once per comment, per post, inside the range and the workspace', async () => {
     const funnel = await runAnalytics(ctxA, (tx) => commentFunnel(tx, A, range, 'post'));
-    expect(funnel.totals).toEqual({ comments: 4, dms: 2, optIns: 1, clicks: 1, leads: 1, follows: 1 });
+    expect(funnel.totals).toEqual({ comments: 5, dms: 3, optIns: 1, clicks: 2, leads: 1, follows: 1 });
     expect(funnel.rows).toEqual([
       { id: '100', name: null, comments: 3, dms: 2, optIns: 1, clicks: 1, leads: 1, follows: 1 },
       { id: '200', name: null, comments: 1, dms: 0, optIns: 0, clicks: 0, leads: 0, follows: 0 },
+      { id: '300', name: null, comments: 1, dms: 1, optIns: 0, clicks: 1, leads: 0, follows: 0 },
     ]);
   });
 
   it('groups by the flow that handled the comment and leaves out comments no flow took', async () => {
     const funnel = await runAnalytics(ctxA, (tx) => commentFunnel(tx, A, range, 'flow'));
     expect(funnel.rows).toEqual([{ id: flow, name: 'Price flow', comments: 2, dms: 2, optIns: 1, clicks: 1, leads: 1, follows: 1 }]);
-    expect(funnel.totals.comments).toBe(4);
+    expect(funnel.totals.comments).toBe(5);
   });
 
   it('shows another workspace nothing of this one', async () => {

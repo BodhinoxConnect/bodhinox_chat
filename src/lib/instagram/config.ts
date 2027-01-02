@@ -100,6 +100,8 @@ export type InstagramStatus =
     adCommentsEnabled?: true;
     /** v2.4-d: a comment trigger can wait for a post with a caption code; absent while the switch is off. */
     captionCodeEnabled?: true;
+    /** Backlog 254 and 270: opener card and skip, a post by its link, the line for the next posts; absent while the switch is off. */
+    commentSellingEnabled?: true;
     /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
     sharedPostTriggerEnabled?: true;
     /** v3.3-c: several shared accounts can be connected in one go; absent while the switch is off. */
@@ -242,6 +244,15 @@ export function instagramMessageEditEnabled(env: Env = process.env): boolean {
  */
 export function instagramRefReturningEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_REF_RETURNING_ENABLED === 'true';
+}
+
+/**
+ * Backlog 254 and 270: a picture card as opening message and skipping it in an open chat; choosing a post by its link and
+ * several automations in line for the next posts. Off by default (web and worker): settings already saved do nothing and the
+ * editors hide them, until IG_COMMENT_SELLING_ENABLED=true (and INSTAGRAM_ENABLED). Set it on the worker first, then on web.
+ */
+export function igCommentSellingEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_COMMENT_SELLING_ENABLED?.trim() === 'true';
 }
 
 /**
@@ -527,6 +538,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramCollabInvitesEnabled(env) ? { collabInvitesEnabled: true as const } : {}),
     ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
+    ...(igCommentSellingEnabled(env) ? { commentSellingEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
     ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
     ...(igCommentMatchV2Enabled(env) ? { commentMatchV2Enabled: true as const } : {}),

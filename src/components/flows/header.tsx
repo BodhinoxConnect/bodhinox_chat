@@ -73,6 +73,7 @@ import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { ChannelStatusBanner } from "@/components/channels/channel-gate";
 import { EditorMenuGroup, type EditorMenuParts } from "./editor-menu-group";
 import { navChannels } from "@/components/layout/page-search-navigation";
+import { channelCopyNotice } from "@/lib/flows/copy-notice";
 import { flowNodesFor, isOwnScope, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { stackTriggers } from "./triggers/trigger-stack";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
@@ -121,6 +122,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   const router = useRouter();
   const t = useTranslations("Flows.header");
   const tHistory = useTranslations("Flows.history");
+  const tList = useTranslations("AutomationList");
   const tAuto = useTranslations("Flows.autosave");
   const confirm = useConfirm();
   const tCanvas = useTranslations("Flows.canvas");
@@ -205,7 +207,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   // when the other channel has this flow's one trigger and every one of its steps.
   const canConvert = otherChannel !== null && navChannels(channelData?.enabled).includes(otherChannel)
     && stackTriggers(state).length === 1 && triggerAvailableOn(state.trigger_type, otherChannel, { instagramOrders: channelData?.instagramOrders })
-    && state.nodes.every((node) => (flowNodesFor(otherChannel) as readonly string[]).includes(node.node_type));
+    && state.nodes.every((node) => (flowNodesFor(otherChannel, { productCards: channelData?.productCards }) as readonly string[]).includes(node.node_type));
   const convert = async () => {
     if (!otherChannel || (dirty && !(await flush()))) return;
     setDuplicating(true);
@@ -215,9 +217,10 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channel_scope: otherChannel }),
       });
-      const json = (await res.json().catch(() => ({}))) as { flow?: { id: string; name: string }; error?: string };
+      const json = (await res.json().catch(() => ({}))) as { flow?: { id: string; name: string }; error?: string; issues?: unknown };
       if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateFailed"));
-      toast.success(t("converted", { name: json.flow.name }));
+      if (channelCopyNotice(json.issues, []).product) toast.warning(t("converted", { name: json.flow.name }), { description: tList("convertedProduct"), duration: 12000 });
+      else toast.success(t("converted", { name: json.flow.name }));
       router.push(channelPath(otherChannel, "flows", json.flow.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("duplicateFailed"));

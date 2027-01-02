@@ -5032,7 +5032,8 @@
         },
         "send_product": {
           "label": "Produto único",
-          "blurb": "Mostra um produto do seu catálogo do WhatsApp"
+          "blurb": "Mostra um produto do seu catálogo do WhatsApp",
+          "blurbInstagram": "Envia um produto da sua loja como cartão"
         },
         "send_product_list": {
           "label": "Vários produtos",
@@ -5825,7 +5826,18 @@
         },
         "reel": "Reel",
         "noReels": "Ainda não há reels aqui. Carregue mais ou publique um reel.",
-        "loadMore": "Carregar mais"
+        "loadMore": "Carregar mais",
+        "postLink": "Cole o link de uma publicação ou reel",
+        "postLinkAdd": "Adicionar",
+        "postLinkBad": "Este não é um link de uma publicação ou reel do Instagram. Copie o link da própria publicação.",
+        "postLinkMissing": "Esta publicação não foi encontrada nesta conta do Instagram.",
+        "postLinkOld": "Esta publicação é antiga demais para ser encontrada pelo link. Só as 400 mais recentes são pesquisadas.",
+        "nextFirst": "Primeira da fila: sua próxima publicação nova inicia esta automação.",
+        "nextPlace": "Número {place} na fila para suas novas publicações. Cada uma vai para a automação que espera há mais tempo.",
+        "nextNotLive": "Esta automação entra na fila para suas novas publicações quando estiver ativa.",
+        "nextLinked": "Vinculada à sua publicação. As novas vão para a próxima automação da fila.",
+        "postsFull": "Não é possível escolher mais de {max} publicações aqui. Remova uma e depois adicione este link.",
+        "nextAgain": "Aguardar uma nova publicação"
       },
       "igStoryReply": {
         "help": "Começa quando alguém responde a um dos seus stories.",
@@ -6025,7 +6037,17 @@
         "optInTooLong": "O texto do botão deve ter menos de {max} caracteres.",
         "onlyOne": "Um comentário recebe uma única resposta privada. Use esta etapa uma vez em cada caminho.",
         "noDmWithoutOptIn": "O Instagram não deixa passar mais mensagens até a pessoa responder. Adicione um botão de abertura à resposta privada.",
-        "bytesLeft": "{count, plural, one {Resta # byte} other {Restam # bytes}}"
+        "bytesLeft": "{count, plural, one {Resta # byte} other {Restam # bytes}}",
+        "opener": "Mensagem de abertura",
+        "openerText": "Texto",
+        "openerCard": "Cartão com imagem",
+        "cardNote": "Depois de um comentário, a pessoa recebe o texto acima, porque o Instagram só documenta texto para a primeira mensagem a quem comenta. O cartão vai para quem inicia este fluxo com uma mensagem.",
+        "cardNeedsButton": "Um cartão com imagem precisa de um botão de abertura.",
+        "skipOpen": "Pular esta mensagem quando a conversa já está aberta",
+        "skipOpenHelp": "Depois de um comentário, quem escreveu para você nas últimas 24 horas recebe a próxima etapa na hora. Se as 24 horas terminarem antes de algo ser enviado, a pessoa recebe esta mensagem. Ela nunca é pulada se o fluxo começa com uma mensagem ou se uma etapa posterior continua em outro fluxo.",
+        "sellingOff": "Estas opções ainda não estão ativadas. Todos recebem o texto.",
+        "cardPicture": "Envie a imagem aqui: PNG ou JPEG, até 8 MB.",
+        "cardUpload": "Enviar uma imagem"
       },
       "card": {
         "title": "Título",
@@ -6643,7 +6665,8 @@
       "noComments": "Nenhum comentário para executar.",
       "back": "Voltar",
       "close": "Fechar",
-      "failed": "Algo deu errado. Tente de novo."
+      "failed": "Algo deu errado. Tente de novo.",
+      "openChat": "{count} respondidos na conversa aberta"
     },
     "webchat": {
       "title": "Fluxos",
@@ -11526,7 +11549,8 @@
       "backupEmailNeedsSubject": "Digite um assunto para o e-mail.",
       "backupEmailNeedsText": "Digite o texto do e-mail.",
       "backupEmailTooLong": "Este texto é longo demais. Encurte-o.",
-      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo."
+      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo.",
+      "commerceButtonTooLong": "O texto do botão pode ter no máximo {max} caracteres."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -14068,7 +14092,10 @@
         "removeSection": "Remover seção",
         "removeProduct": "Remover {id}",
         "addSection": "Adicionar seção",
-        "numberHelp": "Enviado pelo número do WhatsApp da conversa, com o catálogo vinculado a ele. Precisa de uma janela de 24 horas aberta."
+        "numberHelp": "Enviado pelo número do WhatsApp da conversa, com o catálogo vinculado a ele. Precisa de uma janela de 24 horas aberta.",
+        "viewProduct": "Ver produto",
+        "buttonText": "Texto do botão (opcional, até {max} caracteres)",
+        "cardHelp": "O cartão mostra a imagem, o nome e o preço do produto como estão no momento do envio. O botão abre a página dele na sua loja, que precisa estar publicada e aberta a todos. Um produto oculto, excluído ou esgotado não é enviado."
       },
       "sendDialog": {
         "messageLabel": "Mensagem",
@@ -15542,7 +15569,8 @@
           "stockHistory": "Histórico de estoque",
           "searchListing": "Search engine listing",
           "video": "Vídeo",
-          "related": "Produtos relacionados"
+          "related": "Produtos relacionados",
+          "pageTexts": "Textos da página do produto"
         },
         "invalid": {
           "sku": "Letras, dígitos, ponto, hífen ou sublinhado (até 64).",
@@ -15641,7 +15669,11 @@
         "relatedRemove": "Remover {name}",
         "relatedAdd": "Adicionar um produto",
         "relatedSearch": "Procurar por nome",
-        "relatedNone": "Nenhum outro produto corresponde."
+        "relatedNone": "Nenhum outro produto corresponde.",
+        "highlights": "Destaques",
+        "highlightsHint": "Linhas curtas abaixo do nome na página do produto, uma por linha. Até {max} caracteres no total.",
+        "buyButtonText": "Texto do botão de compra",
+        "buyButtonTextHint": "Substitui \"Adicionar ao carrinho\" na página deste produto. Até {max} caracteres."
       },
       "list": {
         "selected": "{count, plural, one {# selecionado} other {# selecionados}}",
@@ -30154,7 +30186,8 @@
         "forbidden": "Você não tem permissão para alterar isto. Peça a um administrador.",
         "failed": "Não foi possível salvar. Verifique sua conexão e tente de novo."
       }
-    }
+    },
+    "convertedProduct": "O Instagram envia um produto como cartão da sua loja: escolha o produto de novo. A mensagem e o rodapé da etapa não são enviados."
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -30411,7 +30444,16 @@
       "costCapMissing": "Digite um valor válido para o teto de custo, ou desative-o, para enviar.",
       "costCapUnavailable": "Não é possível estimar o custo deste modelo, então não dá para definir um teto",
       "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)",
-      "cancelRemainingBack": "Voltar"
+      "cancelRemainingBack": "Voltar",
+      "onlyOptedIn": "Somente quem deu consentimento",
+      "onlyOptedInHint": "Deixa de fora quem não tem consentimento de WhatsApp no contato. É verificado de novo logo antes de cada mensagem.",
+      "countries": "Somente estes países",
+      "countriesHint": "Definido pelo código do país do número de telefone. Com um país escolhido, quem não tem país conhecido fica de fora.",
+      "allCountries": "Todos os países",
+      "limitsOff": "Estas opções não estão disponíveis agora. Remova-as para continuar; a campanha chegará então a mais pessoas.",
+      "addCountry": "Adicionar um país",
+      "removeCountry": "Remover {country}",
+      "plusOne": "{countries} e outros países com +1"
     },
     "replies": {
       "title": "Respostas a esta campanha",
@@ -30648,7 +30690,8 @@
         "best": "Cada pessoa recebe na sua melhor hora ou, se não houver, às {time} onde está; nunca às {latest} nem depois."
       },
       "nextTry": "Próxima tentativa: {when}",
-      "retryHint": "A última tentativa não conseguiu enviar: o número pode estar desconectado, o espaço de trabalho ou o plano podem estar suspensos, ou o WhatsApp limita o número. Tenta de novo a cada hora e pausa após cerca de um dia sem nenhum envio."
+      "retryHint": "A última tentativa não conseguiu enviar: o número pode estar desconectado, o espaço de trabalho ou o plano podem estar suspensos, ou o WhatsApp limita o número. Tenta de novo a cada hora e pausa após cerca de um dia sem nenhum envio.",
+      "instagramHint": "O Instagram está limitando esta conta agora. As pessoas que faltam recebem a mensagem depois, automaticamente, se a janela de 24 horas delas ainda estiver aberta."
     },
     "organise": {
       "archivedTab": "Arquivadas",

@@ -5,7 +5,9 @@
 // Every instagram_comment_events row is one comment, the top of the funnel; the
 // later steps are columns on that row, so a step is counted once per comment:
 //   dms       private reply sent (status 'sent', or 'unknown' when Meta's answer
-//             was ambiguous, as the hourly guard in private-reply.ts counts it)
+//             was ambiguous, as the hourly guard in private-reply.ts counts it),
+//             or the comment answered in the chat that was open ('open_chat',
+//             backlog 254), so the later steps never exceed it
 //   optIns    the person tapped "Opening DM" (opted_in_at)
 //   clicks    a tracked link in the run was opened (tracked links only)
 //   leads     the run collected an email or phone number
@@ -45,7 +47,7 @@ export interface CommentFunnel {
 export const COMMENT_FUNNEL_ROW_LIMIT = 100;
 
 const counts = Prisma.sql`count(*)::int AS comments,
-  (count(*) FILTER (WHERE e.private_reply_status IN ('sent','unknown')))::int AS dms,
+  (count(*) FILTER (WHERE e.private_reply_status IN ('sent','unknown','open_chat')))::int AS dms,
   count(e.opted_in_at)::int AS "optIns", count(e.link_clicked_at)::int AS clicks,
   count(e.lead_captured_at)::int AS leads, count(e.followed_at)::int AS follows`;
 

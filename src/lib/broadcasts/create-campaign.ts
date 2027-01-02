@@ -16,6 +16,8 @@ import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { assertAudienceLimits, inCountriesSql, optedInSql } from './audience-limits';
+import { CAMPAIGN_COUNTRIES } from './audience-limits-flag';
 import { freezeRecheck, type FrozenRecheck } from './send-recheck';
 import { checkoutOpenTx } from '@/lib/commerce/coupons';
 import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
@@ -111,6 +113,9 @@ export const audienceBaseSchema=z.object({
   allowDuplicates:z.boolean().optional(),
   /** Leave out contacts sent a campaign or sequence message in the last N days (0 or omitted = off). */
   skipRecentDays:z.number().int().min(0).max(MAX_SKIP_RECENT_DAYS).optional(),
+  /** Backlog 72 (CAMPAIGN_AUDIENCE_LIMITS_ENABLED, WhatsApp): only contacts who opted in, and only numbers of these countries. */
+  onlyOptedIn:z.boolean().optional(),
+  countries:z.array(z.string().refine(v=>CAMPAIGN_COUNTRIES.has(v),'Unknown country')).max(CAMPAIGN_COUNTRIES.size).optional(),
   /** CSV only: the sender confirmed these people agreed to get WhatsApp messages (required to create). */
   consentConfirmed:z.boolean().optional(),
 }).strict();
@@ -269,7 +274,8 @@ export function recentlyMessagedSql(accountId:string,days:number):Prisma.Sql{
  * The rules every audience shares over `contacts c`: not archived, consent, a channel address, excluded tags and the frequency cap.
  * For 'sms' without consent and address: lib/broadcasts/sms adds its own (smsRefusalSql), which depend on the template's category.
  */
-export function sendableConditions(accountId:string,audience:Pick<CampaignInput['audience'],'excludeTagIds'|'skipRecentDays'>,channel:'whatsapp'|'instagram'|'sms'='whatsapp'):Prisma.Sql[]{
+export function sendableConditions(accountId:string,audience:Pick<CampaignInput['audience'],'excludeTagIds'|'skipRecentDays'|'onlyOptedIn'|'countries'>,channel:'whatsapp'|'instagram'|'sms'='whatsapp'):Prisma.Sql[]{
+  assertAudienceLimits(audience,channel);
   // Opted-out and blocked contacts never receive campaigns (lib/contacts/consent).
   const conditions=[Prisma.sql`c.archived_at IS NULL`];
   if(channel!=='sms')conditions.push(Prisma.sql`c.opted_out_at IS NULL AND c.blocked_at IS NULL`);
@@ -283,6 +289,8 @@ export function sendableConditions(accountId:string,audience:Pick<CampaignInput[
   }
   if(audience.excludeTagIds?.length)conditions.push(Prisma.sql`NOT EXISTS(SELECT 1 FROM contact_tags t WHERE t.account_id=${accountId}::uuid AND t.contact_id=c.id AND t.tag_id IN (${jsonIds(audience.excludeTagIds)}))`);
   if(audience.skipRecentDays&&audience.skipRecentDays>0)conditions.push(Prisma.sql`NOT ${recentlyMessagedSql(accountId,audience.skipRecentDays)}`);
+  if(audience.onlyOptedIn)conditions.push(optedInSql(accountId));
+  if(audience.countries?.length)conditions.push(inCountriesSql(Prisma.sql`c.phone_normalized`,audience.countries));
   return conditions;
 }
 
@@ -335,7 +343,9 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
       const {sendRows}=csvSendRows(audience);
       people={from:Prisma.sql`jsonb_to_recordset(${JSON.stringify(sendRows.map(r=>({phone:r.phone})))}::jsonb) AS x(phone text)
         LEFT JOIN contacts c ON c.account_id=${scope.accountId}::uuid AND c.phone_normalized=x.phone`,
-        where:Prisma.sql`c.id IS NULL OR (${Prisma.join(sendableConditions(scope.accountId,audience),' AND ')})`};
+        // A new number never opted in, and its country is told from the row.
+        where:Prisma.sql`(c.id IS NULL AND ${!audience.onlyOptedIn} AND ${audience.countries?.length?inCountriesSql(Prisma.sql`x.phone`,audience.countries):Prisma.sql`true`})
+          OR (c.id IS NOT NULL AND ${Prisma.join(sendableConditions(scope.accountId,audience),' AND ')})`};
       const rows=Prisma.sql`FROM ${people.from} WHERE ${people.where}`;
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n ${rows}`);
       count=Math.min(n,CAMPAIGN_LIMITS.recipients+1);

@@ -326,10 +326,11 @@ const isRulesIntoFlows = (trigger: FlowTriggerType) => (RULES_INTO_FLOWS_TRIGGER
  * Google Sheets) join Instagram and WhatsApp flows' menus (a flow without a
  * scope is a WhatsApp flow); capabilities.ts says both channels run them. A
  * legacy flow on both channels keeps the older menu. The map pin (A05) joins
- * only with `extraSteps`, the server's switch, and Send SMS only while SMS campaigns are on.
+ * only with `extraSteps`, the server's switch, and Send SMS only while SMS campaigns are on. An Instagram flow gets
+ * "Send a product" only with `productCards` (PRODUCT_CARDS_ENABLED, from the workspace's channel state).
  */
-export function nodeTypesForScope(scope: FlowChannelScope | null | undefined, extraSteps = false): NodeType[] {
-  const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
+export function nodeTypesForScope(scope: FlowChannelScope | null | undefined, extraSteps = false, productCards = false): NodeType[] {
+  const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel, { productCards: productCards && scope === "instagram" })));
   const single = (scope ?? "whatsapp") !== "any";
   const types = single ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
   return types.filter((type) => (extraSteps || type !== "send_location") && (type !== "send_sms" || smsCampaignsUiEnabled()) && offered.every((set) => set.has(type as FlowNodeType)));
@@ -714,10 +715,11 @@ export function FlowEditorProvider({
   const section = sectionProp ?? defaultSection(initialFlow.channel_scope);
   const commentTrigger = useMemo(() => commentTriggerOf(state), [state]);
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
-  const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope, extraSteps), commentTrigger, state.nodes),
-    [channelScope, extraSteps, commentTrigger, state.nodes]);
-  const { enabled: rulesIntoFlows, dateDaysBefore } = useRulesIntoFlows();
   const { data: channelState } = useWorkspaceChannels();
+  const productCards = channelState?.productCards === true;
+  const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope, extraSteps, productCards), commentTrigger, state.nodes),
+    [channelScope, extraSteps, productCards, commentTrigger, state.nodes]);
+  const { enabled: rulesIntoFlows, dateDaysBefore } = useRulesIntoFlows();
   const paymentEvents = channelState?.paymentEvents === true;
   const instagramOrders = channelState?.instagramOrders === true;
   const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows, paymentEvents, instagramOrders),
@@ -796,10 +798,10 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, ticketStep, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2, defaultReplyV2, followGateV2 } },
+        { consentV2, sendFailurePath, oneTimeCodes, ticketStep, instagramOrders, productCards, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2, defaultReplyV2, followGateV2 } },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(channelScope === "messenger" ? "messengerConnectsElsewhere"
         : target === "messenger" ? "connectsToMessenger" : target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, ticketStep, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2, defaultReplyV2, followGateV2],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, ticketStep, instagramOrders, productCards, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2, defaultReplyV2, followGateV2],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),

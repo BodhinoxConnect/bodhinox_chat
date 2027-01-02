@@ -50,7 +50,7 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
   ask_location: { prompt_text: 'Q', var_key: 'l', ...next, ...ask, ...failed },
   ask_address: { prompt_text: 'Q', var_key: 'a', ...next, ...ask, ...failed },
   send_form: { form_id: id('form'), cta: 'Open', body: 'B', header: 'H', footer: 'F', var_key: 'f', ...next, ...failed },
-  send_product: { product_retailer_id: id('product'), body_text: 'B', footer_text: 'F', ...next, ...failed },
+  send_product: { product_retailer_id: id('product'), body_text: 'B', footer_text: 'F', button_text: 'T', ...next, ...failed },
   send_product_list: { header_text: 'H', body_text: 'B', footer_text: 'F', sections: [{ title: 'S', product_retailer_ids: [id('product')] }], ...next, ...failed },
   send_catalog: { body_text: 'B', footer_text: 'F', thumbnail_product_retailer_id: id('product'), ...next, ...failed },
   payment_link: { amount: '499', currency: 'INR', description: 'D', message: 'M', expire_minutes: 60, link_order: true, method: 'pay_in_chat', paid_next: 'other', expired_next: 'other', failed_next: 'other' },
@@ -66,7 +66,7 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
   connect_flow: { flow_id: id('flow') },
   assign_agent: { mode: 'specific', agent_id: undefined as never, ...next },
   ig_comment_reply: { replies: ['A', 'B'], ...next },
-  ig_private_reply: { text: 'T', alt_texts: ['U'], opt_in_label: 'O', ...next },
+  ig_private_reply: { text: 'T', alt_texts: ['U'], opt_in_label: 'O', ...next, opener: 'card', card, skip_when_open: true },
   send_card: { card, ...next, track_clicks: true, ...failed },
   send_gallery: { cards: [card, card], ...next, track_clicks: true, ...failed },
   actions: { ...next, actions: [

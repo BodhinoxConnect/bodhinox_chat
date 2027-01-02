@@ -39,7 +39,7 @@ import {
   type InstagramSendContext,
 } from '@/lib/channels/sender';
 import { InstagramError } from '@/lib/instagram/errors';
-import { instagramConfig } from '@/lib/instagram/config';
+import { instagramConfig, instagramLimitProtectionEnabled } from '@/lib/instagram/config';
 import { heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { validInstagramText } from '@/lib/instagram/graph';
@@ -195,6 +195,7 @@ export async function broadcastChannel(accountId: string, broadcastId: string): 
 interface PendingRow {
   id: string;
   conversation_id: string | null;
+  instagram_account_id: string | null;
   template_params: unknown;
   retry_generation: number;
   opted_out: boolean;
@@ -207,7 +208,9 @@ export interface InstagramPassResult {
   remaining: number;
   /** A member paused the campaign mid-pass. */
   stopped: boolean;
-  /** Backlog 262: Instagram limits the account; the people left (in `remaining`) go on at this time. */
+  /** Backlog 262: people who wait because Instagram limits their account (rows left as they are, counted in `remaining`). */
+  held: string[];
+  /** When the first of those accounts goes on. For pending people only when nobody else is left to try now. */
   heldUntil?: Date;
 }
 
@@ -235,35 +238,55 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   deadline?: number;
   /** The accounts a limited member who asked for this "Retry failed" may use: people in chats of another one are left as they are. */
   allowedAccounts?: readonly string[];
+  /** The only people this "Retry failed" wake-up tries (heldRecipientIds). */
+  only?: readonly string[];
 }): Promise<InstagramPassResult> {
   const statuses = scope === 'pending' ? ['pending'] : scope === 'failed' ? ['failed'] : ['pending', 'failed'];
   const onAllowed = options.allowedAccounts ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM conversations a WHERE a.account_id=r.account_id AND a.id=r.conversation_id
     AND (a.instagram_account_id = ANY(${[...options.allowedAccounts]}::uuid[])) IS NOT TRUE)` : Prisma.empty;
-  const { text, name, recheck, rows, inScope } = await tenant(accountId, async (tx) => {
+  const listed = options.only ? Prisma.sql`AND r.id = ANY(${[...options.only]}::uuid[])` : Prisma.empty;
+  // Backlog 262: until when Instagram limits each account of this pass. Its people wait; those of every other account go on.
+  const limited = new Map<string, Date>();
+  const { text, name, recheck, rows, inScope, waiting } = await tenant(accountId, async (tx) => {
     const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null; audience_filter: unknown }[]>`
       SELECT message_text, channel, name, audience_filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
-    if (!b || b.channel !== 'instagram') return { text: null, name: null, recheck: null, rows: [] as PendingRow[], inScope: 0 };
-    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients r
-      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
-        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed}`;
-    const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
+    if (!b || b.channel !== 'instagram') return { text: null, name: null, recheck: null, rows: [] as PendingRow[], inScope: 0, waiting: 0 };
+    const people = Prisma.sql`r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
+        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed} ${listed}`;
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients r WHERE ${people}`;
+    const paused = !instagramLimitProtectionEnabled() ? [] : await tx.$queryRaw<{ id: string; until: Date; n: number }[]>`
+      SELECT a.id::text AS id, a.sends_paused_until AS until, count(*)::int AS n FROM broadcast_recipients r
+      JOIN conversations v ON v.account_id=r.account_id AND v.id=r.conversation_id
+      JOIN instagram_accounts a ON a.account_id=v.account_id AND a.id=v.instagram_account_id AND a.sends_paused_until > ${new Date()}::timestamptz
+      WHERE ${people} GROUP BY a.id`;
+    for (const account of paused) limited.set(account.id, new Date(account.until));
+    const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, ch.instagram_account_id::text AS instagram_account_id, r.template_params, r.retry_generation,
         (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
           -- The chat may have been linked to another contact since: that contact's STOP counts too.
           OR EXISTS (SELECT 1 FROM conversations v JOIN contacts o ON o.account_id=v.account_id AND o.id=v.contact_id
             WHERE v.account_id=r.account_id AND v.id=r.conversation_id
               AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL))) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
-      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
-        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[]) ${onAllowed}
-      ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
-    return { text: b.message_text, name: b.name, recheck: storedRecheck(b.audience_filter), rows, inScope: n };
+        LEFT JOIN conversations ch ON ch.account_id=r.account_id AND ch.id=r.conversation_id
+      WHERE ${people}
+      -- People of a limited account come last, or they could fill every pass and keep the others waiting.
+      ORDER BY (ch.instagram_account_id = ANY(${[...limited.keys()]}::uuid[])) IS TRUE, r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
+    return { text: b.message_text, name: b.name, recheck: storedRecheck(b.audience_filter), rows, inScope: n, waiting: paused.reduce((sum, account) => sum + account.n, 0) };
   });
-  const result: InstagramPassResult = { sent: 0, failed: 0, remaining: Math.max(0, inScope - rows.length), stopped: false };
+  const result: InstagramPassResult = { sent: 0, failed: 0, remaining: Math.max(0, inScope - rows.length), stopped: false, held: [] };
   if (!text) return result;
+  // Whether everybody beyond this pass waits for a limited account too.
+  const restWaits = result.remaining <= waiting - rows.filter((row) => row.instagram_account_id && limited.has(row.instagram_account_id)).length;
+  const hold = (row: PendingRow) => { result.held.push(row.id); result.remaining++; };
   const pace = options.paceMs ?? 150;
 
   for (const [index, row] of rows.entries()) {
-    if (pace) await new Promise((resolve) => setTimeout(resolve, pace));
+    // Waits for its account's limit. Still checked first: who opted out or whose window has closed fails now, instead of waiting for nothing.
+    const waits = row.instagram_account_id !== null && limited.has(row.instagram_account_id);
+    const outOfTime = () => index > 0 && options.deadline !== undefined && Date.now() >= options.deadline;
+    // Out of time: who waits anyway is not checked any more in this pass, or a large campaign would keep other work waiting.
+    if (waits && outOfTime()) { hold(row); continue; }
+    if (pace && !waits) await new Promise((resolve) => setTimeout(resolve, pace));
     // Pause, "Cancel remaining" and the send window are read before every send, after the pacing pause.
     if (options.shouldStop && await options.shouldStop()) {
       result.stopped = true;
@@ -271,7 +294,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       return result;
     }
     // Out of time: the untried rows stay pending; the caller queues the next pass for them.
-    if (index > 0 && options.deadline !== undefined && Date.now() >= options.deadline) {
+    if (!waits && outOfTime()) {
       result.remaining += rows.length - index;
       return result;
     }
@@ -312,9 +335,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       continue;
     }
     const sendTarget = target;
-    // Backlog 262: Instagram limits the account, so nobody left in this pass is tried now.
-    const hold = (until: Date) => ({ ...result, remaining: result.remaining + rows.length - index, heldUntil: until });
-    if (scope === 'pending' && target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) return hold(target.sendsPausedUntil);
+    // Limited since the pass began: nobody of this account is tried now.
+    if (target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) limited.set(target.instagramAccountId, target.sendsPausedUntil);
+    if (limited.has(target.instagramAccountId)) { hold(row); continue; }
     let mid: string | null;
     try {
       const sent = await dispatchOnce(accountId, broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation),
@@ -323,8 +346,14 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       mid = sent?.messageId ?? null;
     } catch (error) {
       if (error instanceof UncertainDispatchError) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
-      // Refused for the limit only: certainly not sent, so this person stays pending too (the intent is claimed again).
-      if (scope === 'pending' && heldByLimit(error)) return hold(new Date(Date.now() + RATE_PAUSE_MS));
+      // Refused for the limit only: certainly not sent, so this person waits too (the intent is claimed again). The refusal stored the pause.
+      if (heldByLimit(error)) {
+        const [account] = await tenant(accountId, (tx) => tx.$queryRaw<{ until: Date | null }[]>`SELECT sends_paused_until AS until FROM instagram_accounts
+          WHERE account_id=${accountId}::uuid AND id=${sendTarget.instagramAccountId}::uuid AND sends_paused_until > ${new Date()}::timestamptz`);
+        limited.set(sendTarget.instagramAccountId, account?.until ? new Date(account.until) : new Date(Date.now() + RATE_PAUSE_MS));
+        hold(row);
+        continue;
+      }
       // Meta refused it (4xx), a local check refused it before Meta, or staging refused an unlisted
       // recipient (APP_ENV=staging only): nothing went out, so fail this row and carry on.
       if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError'))) {
@@ -348,5 +377,18 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`);
     result.sent++;
   }
+  if (result.held.length && (restWaits || scope !== 'pending')) result.heldUntil = new Date(Math.min(...[...limited.values()].map((until) => until.getTime())));
   return result;
+}
+
+/**
+ * Backlog 262: a sending campaign whose only work left is wake-ups for a limited account (queueCampaignWakeUp) shows when it goes on.
+ * Read from the queued jobs, so a wait that another pass of the campaign left is shown too. 'retry': it could not send and tries again.
+ */
+export async function showInstagramWait(accountId: string, broadcastId: string): Promise<void> {
+  if (!instagramLimitProtectionEnabled()) return;
+  await tenant(accountId, (tx) => tx.$executeRaw`UPDATE broadcasts b SET waiting_until=w.at, waiting_reason='retry', updated_at=now()
+    FROM (SELECT min(j.run_at) AS at FROM jobs j WHERE j.tenant_id=${accountId}::uuid AND j.type='broadcast.dispatch' AND j.status='pending'
+      AND j.payload->>'broadcastId'=${broadcastId} AND starts_with(j.dedupe_key, ${`broadcast:${broadcastId}:guard:`})) w
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='instagram' AND b.status='sending' AND w.at > ${new Date()}::timestamptz`);
 }

@@ -170,10 +170,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       expect(m.generate).toHaveBeenCalledTimes(1);
     });
 
-    it('leaves alone comments a flow, a reply, a queued DM or a blocked contact owns, and stale ones', async () => {
+    it('leaves alone comments a flow, a reply, a queued DM, an open chat (backlog 254) or a blocked contact owns, and stale ones', async () => {
       const owned = [
         await seedEvent({ flowRun: true }), await seedEvent({ publicReply: '17900000000000001' }),
-        await seedEvent({ status: 'queued' }), await seedEvent({ blocked: true }), await seedEvent({ ageHours: 30 }),
+        await seedEvent({ status: 'queued' }), await seedEvent({ status: 'open_chat' }), await seedEvent({ blocked: true }), await seedEvent({ ageHours: 30 }),
       ];
       await runAiCommentJob(accountA);
       expect(m.generate).not.toHaveBeenCalled();

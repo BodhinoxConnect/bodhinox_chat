@@ -26,6 +26,8 @@ import { type AdminClient, logEvent, startGraph } from "./run";
 import { errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, textValues } from "./control";
 import { startNewRun } from "../engine";
+import { effectiveTriggers } from "../flow-triggers";
+import { nextPostRunVars } from "@/lib/instagram/next-posts";
 
 /**
  * Calls the configured API, stores mapped values in the run's variables
@@ -165,7 +167,8 @@ export async function executeConnectFlow(db: AdminClient, run: FlowRunRow, node:
     contactId: run.contact_id,
     conversationId: run.conversation_id,
     message: { kind: "text", text: "", meta_message_id: `connect:${run.id}` },
-  }, graph!.nodes, { ...run.vars, ...form, [CONNECT_HOPS_VAR]: hops });
+    // Backlog 270: the comment's post is this run's, not the target's "next post".
+  }, graph!.nodes, { ...run.vars, ...nextPostRunVars(effectiveTriggers(target), null), ...form, [CONNECT_HOPS_VAR]: hops });
 }
 
 export async function executeHandoff(

@@ -139,6 +139,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post picker on Po
     expect(await findPostByLink(actor('agent'), igA, 'instagram.com/tv/DAbc_123')).toEqual({ post: null, flows: [] });
     expect(graph.listMediaPage).toHaveBeenCalledTimes(8);
     graph.listMediaPage.mockClear();
+    // Backlog 270: with the switch on it says why, too many posts or not a post of this account.
+    vi.stubEnv('IG_COMMENT_SELLING_ENABLED', 'true');
+    expect(await findPostByLink(actor('agent'), igA, 'm.instagram.com/shop/reels/DAbc_123')).toEqual({ post: null, flows: [], reason: 'too_old' });
+    graph.listMediaPage.mockResolvedValueOnce({ media: [post], next: null });
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123')).toEqual({ post: null, flows: [], reason: 'not_this_account' });
+    vi.stubEnv('IG_COMMENT_SELLING_ENABLED', '');
+    graph.listMediaPage.mockClear();
     expect(await codeOf(findPostByLink(actor('agent'), igA, 'https://evil.example/p/DAbc_123'))).toBe('invalid_request');
     expect(await codeOf(findPostByLink(actor('owner'), igB, 'instagram.com/p/DAbc_123'))).toBe('not_found');
     expect(await codeOf(findPostByLink(actor('viewer'), igA, 'instagram.com/p/DAbc_123'))).toBe('forbidden');

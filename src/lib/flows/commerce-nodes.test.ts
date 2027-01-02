@@ -18,6 +18,7 @@ describe("commerceNodeIssues", () => {
   });
 
   it("points at the field that breaks a Meta limit", () => {
+    expect(issuesFor("send_product", { product_retailer_id: "x", button_text: "b".repeat(21) })).toEqual(["button_text"]);
     expect(issuesFor("send_product", {})).toEqual(["product_retailer_id"]);
     expect(issuesFor("send_catalog", { body_text: "" })).toEqual(["body_text"]);
     expect(issuesFor("send_product", { product_retailer_id: "x", footer_text: "f".repeat(61) })).toEqual(["footer_text"]);
@@ -54,6 +55,18 @@ it("activates a flow that chains the three steps", () => {
 it("draws one next edge per step", () => {
   const edges = deriveCanvasEdges(nodes).map((e) => `${e.source}>${e.target}`);
   expect(edges).toEqual(expect.arrayContaining(["p>l", "l>c", "c>end"]));
+});
+
+it("previews an Instagram product step as the card that is sent, and the WhatsApp one as before (backlog 304)", () => {
+  const productCard = (sku: string) => ({ title: `Name of ${sku}`, subtitle: "₹500", hasImage: true, button: "View product" });
+  const step = (config: Record<string, unknown>) => [{ node_key: "start", node_type: "start", config: { next_node_key: "p" } },
+    { node_key: "p", node_type: "send_product", config: { product_retailer_id: "SKU-1", body_text: "Old text", ...config } }] as typeof nodes;
+  const shown = (config: Record<string, unknown>, options?: Parameters<typeof startPreview>[2]) => startPreview(step(config), "start", options).messages.find((m) => m.nodeKey === "p");
+  const card = shown({}, { productCard });
+  expect(card).toMatchObject({ cards: [{ title: "Name of SKU-1", subtitle: "₹500", hasImage: true, buttons: [{ label: "View product" }] }] });
+  expect(JSON.stringify(card)).not.toContain("Old text");
+  expect(shown({ button_text: "Buy it" }, { productCard })?.cards?.[0].buttons).toEqual([{ label: "Buy it" }]);
+  expect(shown({})).toMatchObject({ text: "Old text", media: { type: "image", filename: "SKU-1" } });
 });
 
 it("previews the steps as bot messages without waiting", () => {

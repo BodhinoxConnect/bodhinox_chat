@@ -30,8 +30,10 @@ import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR, SEND_FAILURE_VAR_REASON, WI
 import type { FlowNodeRow, FlowRunRow } from '../types';
 import { setRunVars } from './commerce';
 import { notifyBlankMessage } from '@/lib/notifications/failure-alerts';
+import { isMetaWindowRefusal } from '@/lib/instagram/graph';
 import { BlankMessageError } from '@/lib/instagram/errors';
 import { endRun } from './control';
+import { openerAfterSkip } from './opener';
 import { parkAfterLimit, StepStoppedError } from './limit-hold';
 import { type AdminClient, logEvent } from './run';
 
@@ -120,6 +122,9 @@ async function mayHaveBeenSent(run: FlowRunRow, node: FlowNodeRow): Promise<bool
 
 /** Takes the step's Failed path for `code`: logs it, stores last_error_code and returns the next step; null when the run must behave as before. */
 export async function takeSendFailurePath(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, code: string): Promise<string | null> {
+  // Backlog 254: a skipped opener goes out after all, before any Failed path.
+  const opener = code === 'window_closed' ? await openerAfterSkip(db, run, node) : null;
+  if (opener) return opener;
   const next = sendFailureNext(node);
   if (!next || !flowSendFailurePathEnabled()) return null;
   if (run.conversation_id && await automatedSendStopReason(run.account_id, run.conversation_id)) return null;
@@ -180,6 +185,9 @@ export async function divertSendFailure(db: AdminClient, run: FlowRunRow, node: 
     await logEvent(db, run.id, 'error', node.node_key, { reason: BLANK_MESSAGE });
     await notifyBlankMessage({ accountId: run.account_id, kind: 'flow', sourceId: run.flow_id, stepType: node.node_type });
   }
+  // Meta's own "window closed" counts too, but only for going back to a skipped opener.
+  const opener = isMetaWindowRefusal(err) ? await openerAfterSkip(db, run, node) : null;
+  if (opener) return opener;
   const code = sendFailureCode(err);
   const next = code ? await takeSendFailurePath(db, run, node, code) : null;
   if (!blank || next) return next;

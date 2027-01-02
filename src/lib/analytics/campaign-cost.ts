@@ -13,6 +13,8 @@ import { z } from 'zod';
 import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { AuthError } from '@/lib/auth/errors';
 import { audienceSchema, audienceSource, CAMPAIGN_LIMITS } from '@/lib/broadcasts/create-campaign';
+import { assertAudienceLimits, optedInSql } from '@/lib/broadcasts/audience-limits';
+import type { AudienceLimits } from '@/lib/broadcasts/audience-limits-flag';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isValidE164, normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { ownRateEstimate, type OwnRateEstimate } from './message-costs';
@@ -80,7 +82,8 @@ function invalid(message: string): never {
 }
 
 /** CSV audiences: count the rows that campaign creation would send to, without writing contacts. */
-async function csvCountries(tx: TenantTransaction, accountId: string, rows: { phone: string }[], allowDuplicates: boolean) {
+async function csvCountries(tx: TenantTransaction, accountId: string, rows: { phone: string }[], allowDuplicates: boolean, limits: AudienceLimits) {
+  assertAudienceLimits(limits);
   const seen = new Set<string>();
   const phones: string[] = [];
   let invalidRows = 0;
@@ -96,10 +99,14 @@ async function csvCountries(tx: TenantTransaction, accountId: string, rows: { ph
     SELECT phone_normalized AS phone FROM contacts
     WHERE account_id=${accountId}::uuid AND phone_normalized IN (SELECT jsonb_array_elements_text(${JSON.stringify([...seen])}::jsonb))
       AND (opted_out_at IS NOT NULL OR blocked_at IS NOT NULL OR archived_at IS NOT NULL)`).map((r) => r.phone)) : new Set<string>();
+  const optedIn = limits.onlyOptedIn ? new Set((await tx.$queryRaw<{ phone: string }[]>(Prisma.sql`
+    SELECT c.phone_normalized AS phone FROM contacts c
+    WHERE c.account_id=${accountId}::uuid AND c.phone_normalized IN (SELECT jsonb_array_elements_text(${JSON.stringify([...seen])}::jsonb)) AND ${optedInSql(accountId)}`)).map((r) => r.phone)) : null;
   const counts: Record<string, number> = {};
   for (const phone of phones) {
-    if (suppressed.has(phone)) continue;
+    if (suppressed.has(phone) || (optedIn && !optedIn.has(phone))) continue;
     const country = countryForPhone(phone);
+    if (limits.countries?.length && !limits.countries.includes(country)) continue;
     counts[country] = (counts[country] ?? 0) + 1;
   }
   return { counts, invalidRows };
@@ -108,7 +115,7 @@ async function csvCountries(tx: TenantTransaction, accountId: string, rows: { ph
 /** Recipients by country for a wizard audience (same rules as createCampaign). */
 async function audienceCountries(tx: TenantTransaction, scope: TenantContext, audience: z.infer<typeof audienceSchema>) {
   if (audience.type === 'csv')
-    return (await csvCountries(tx, scope.accountId, audience.csvContacts ?? [], Boolean(audience.allowDuplicates))).counts;
+    return (await csvCountries(tx, scope.accountId, audience.csvContacts ?? [], Boolean(audience.allowDuplicates), audience)).counts;
   if (audience.allowDuplicates) invalid('Duplicates can only be allowed for a CSV audience');
   const { from, where } = await audienceSource(tx, scope, { audience });
   const rows = await tx.$queryRaw<{ prefix: string; n: number }[]>(Prisma.sql`

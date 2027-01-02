@@ -32,8 +32,10 @@ import { flowSend, runChannel } from "./channel-send";
 import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat/config";
 import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
+import { productCardsEnabled } from "./product-cards-flag";
+import { sendProductCard } from "./engine/product-card";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
-import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
+import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
 import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername, stricterLimit } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
@@ -48,6 +50,7 @@ import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
+import { afterOpener } from "./engine/opener";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { holdForLimit, parkIfPaused, StepStoppedError } from "./engine/limit-hold";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
@@ -140,7 +143,7 @@ async function advanceSteps(
       return { outcome: "completed" };
     }
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
-    if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
+    if (channel && !nodeAvailableOn(node.node_type, channel, node.config, { productCards: productCardsEnabled() }).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
       const failure: string | null = channelFailurePort(node.config) ?? (await takeSendFailurePath(db, run, node, "channel_not_supported"));
       if (failure) {
@@ -416,10 +419,12 @@ async function advanceSteps(
       try {
         const texts = ["header_text", "body_text", "footer_text"].map((k) => (typeof cfg[k] === "string" ? cfg[k] : "")).join("\n");
         const ws = await textValues(run, texts);
-        const { whatsappMessageId } = await sendCommerceMessage({
+        const intentKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+        // Backlog 304: on Instagram the product goes as a card.
+        const { whatsappMessageId } = channel === "instagram" ? await sendProductCard(run, node, intentKey) : await sendCommerceMessage({
           accountId: run.account_id, role: "owner", sender: "bot", conversationId: run.conversation_id!,
           message: commerceMessageFromNode(node.node_type, cfg, (text) => interpolateVars(text, run.vars, ws)),
-          intentKey: `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`,
+          intentKey,
         });
         await logEvent(db, run.id, "message_sent", node.node_key, { node_type: node.node_type, whatsapp_message_id: whatsappMessageId });
       } catch (err) {
@@ -1331,16 +1336,16 @@ async function handleReplyForActiveRun(
   if (currentNode.node_type === "ig_private_reply") {
     // Waiting for the commenter to open the conversation: the "Opening DM" tap,
     // or anything they type (which opens the 24-hour window just the same).
-    const cfg = currentNode.config as unknown as IgPrivateReplyNodeConfig;
+    const target = afterOpener(run, currentNode, nodes);
     const tapped = code?.kind === "opt_in" && code.runId === run.id && code.nodeKey === currentNode.node_key;
     const typed = message.kind === "text" && message.text.trim() !== "";
     // No next step: the opt-in still counts, then the run ends.
     if (!(tapped || typed)) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
-    if (!(await claimReplyTransition(db, run, cfg.next_node_key))) return lostReplyRace(db, run, currentNode.node_key);
+    if (!(await claimReplyTransition(db, run, target))) return lostReplyRace(db, run, currentNode.node_key);
     const eventId = commentEventOf(run);
     if (eventId) await recordCommentOptIn(run.account_id, eventId, run.id).catch(() => console.error("[flows] opt-in record failed", { runId: run.id }));
     await logEvent(db, run.id, "node_entered", currentNode.node_key, { opted_in: tapped ? "tap" : "reply" });
-    const outcome = await advanceFromNodeKey(db, run, cfg.next_node_key, nodes);
+    const outcome = await advanceFromNodeKey(db, run, target, nodes);
     return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
   }
   if (code?.kind === "opt_in") return { consumed: true, flow_run_id: run.id, outcome: "waiting" };

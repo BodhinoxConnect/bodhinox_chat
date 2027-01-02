@@ -39,6 +39,9 @@ export interface AudienceConfig {
   csvCountryCode?: string;
   /** Leave out contacts sent a campaign or sequence message in the last N days (0/omitted = off). */
   skipRecentDays?: number;
+  /** WhatsApp campaigns, backlog 72 (lib/broadcasts/audience-limits-flag): only contacts who opted in; only numbers of these countries. */
+  onlyOptedIn?: boolean;
+  countries?: string[];
   /** CSV only: "These people agreed to get WhatsApp messages from us" was ticked. */
   consentConfirmed?: boolean;
   /** CSV only: the picked file's name, kept with a saved draft. */

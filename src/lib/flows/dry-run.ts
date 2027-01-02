@@ -23,15 +23,18 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { withDryRun } from '@/lib/runtime/dry-run-guard';
 import { loadPhoneMask, maskContactRow } from '@/lib/inbox/masking-apply';
+import { formatMoney } from '@/lib/format/money';
+import { getT } from '@/lib/i18n/translate';
 import { fillPlaceholders } from './placeholders';
 import type { BuilderNode } from '@/components/flows/shared';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
+import { productCardsEnabled } from './product-cards-flag';
 import { loadWorkspaceCapabilities } from './capabilities';
 import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';
 import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
 import { decideDateReply, readDateAnswer, todayIn, usesDateAnswer } from './date-answer';
-import { choose, previewAcceptsText, previewStoredText, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
+import { choose, previewAcceptsText, previewStoredText, startPreview, type PreviewMessage, type PreviewOptions, type PreviewProduct, type PreviewWaiting } from './preview';
 import { IG_REF_DATA_EXAMPLE } from './types';
 import type { CollectInputNodeConfig, ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
@@ -357,6 +360,8 @@ export interface SimulateContext {
   /** v3.3-a: the publish checks of comment automations, as when the flow is set live; v3.3-b: the follow gate's switch too. */
   comments?: CommentPublishContext;
   now?: Date;
+  /** Backlog 304: an Instagram flow's products by SKU, for the cards they are sent as. */
+  products?: ReadonlyMap<string, PreviewProduct>;
 }
 
 /** A06: what a ref link would set, with the first key and example data, so texts that use the link's variables are not empty. */
@@ -377,6 +382,8 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
     apiPort: (nodeKey) => (Object.hasOwn(request.apiPorts, nodeKey) ? request.apiPorts[nodeKey] : undefined),
     condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now, request.returning, graph.flow.channel_scope === 'webchat'),
     ...(flowExtraStepsEnabled() && graph.flow.channel_scope !== 'webchat' ? { known: (node: BuilderNode) => dryRunKnownAnswer(node, ctx.contact, ctx.now) } : {}),
+    ...(graph.flow.channel_scope === 'instagram' ? { productCard: (sku: string) => ({ ...(ctx.products?.get(sku) ?? { title: sku, hasImage: false }),
+      button: getT('Commerce.catalog.flowStep')('viewProduct') }) } : {}),
     ...(ctx.comments?.followGateV2 ? { followTries: true } : {}),
     ...(flowSendFailurePathEnabled() ? { sendFails: (nodeKey: string) => request.failNodes?.includes(nodeKey) === true } : {}),
   };
@@ -403,7 +410,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, comments: ctx.comments, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), ticketStep: flowTicketStepEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
+    { caps: ctx.caps, comments: ctx.comments, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), ticketStep: flowTicketStepEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
   );
   return {
     trace: state.messages,
@@ -446,6 +453,7 @@ interface Loaded {
   graph: DryRunGraph;
   workspace: DryRunWorkspace;
   contact: DryRunContact | null;
+  products: Map<string, PreviewProduct>;
 }
 
 async function loadDryRun(ctx: TenantContext, flowId: string, request: DryRunRequest): Promise<Loaded> {
@@ -511,7 +519,15 @@ async function loadDryRun(ctx: TenantContext, flowId: string, request: DryRunReq
         fields: new Map(fields.filter((f) => f.value).map((f) => [f.custom_field_id, f.value as string])),
       };
     }
-    return { graph, workspace, contact };
+    const skus = graph.flow.channel_scope === 'instagram'
+      ? graph.nodes.filter((n) => n.node_type === 'send_product').map((n) => cfgStr(n.config, 'product_retailer_id').trim()).filter(Boolean) : [];
+    const found = skus.length ? await tx.$queryRaw<{ sku: string; name: string; price: bigint | null; currency: string | null; picture: boolean }[]>(Prisma.sql`
+      SELECT v.sku, p.name, v.price_minor AS price, c.currency, EXISTS (SELECT 1 FROM shop_product_images i WHERE i.account_id=p.account_id AND i.product_id=p.id) AS picture
+      FROM shop_variants v JOIN shop_products p ON p.account_id=v.account_id AND p.id=v.product_id AND p.status='published'
+        LEFT JOIN commerce_settings c ON c.account_id=v.account_id
+      WHERE v.account_id=${ctx.accountId}::uuid AND v.sku = ANY(${skus}::text[])`) : [];
+    const products = new Map(found.map((r) => [r.sku, { title: r.name, hasImage: r.picture, ...(r.price !== null && r.currency ? { subtitle: formatMoney(r.price, r.currency) } : {}) }]));
+    return { graph, workspace, contact, products };
   });
 }
 
@@ -526,6 +542,6 @@ export async function runDryRun(ctx: TenantContext, flowId: string, request: Dry
   return withDryRun(async () => {
     const loaded = await loadDryRun(ctx, flowId, request);
     const caps = await loadWorkspaceCapabilities(ctx);
-    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps, comments });
+    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, products: loaded.products, caps, comments });
   });
 }

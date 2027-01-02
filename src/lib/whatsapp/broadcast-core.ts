@@ -66,6 +66,7 @@ import { repeatOnDeadlock } from '@/lib/db/deadlock';
 import { SendsUnderWay } from '@/lib/broadcasts/parallel-sends';
 import { campaignSendResult } from '@/lib/broadcasts/held-messages';
 import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refusedLast, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
+import { NOT_OPTED_IN_SKIP_MESSAGE, optInGone } from '@/lib/broadcasts/audience-limits';
 import { recheckRefusal, type SendRecheck } from '@/lib/broadcasts/send-recheck';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -208,6 +209,8 @@ export interface BroadcastPlan {
   headerMediaUrl?: string | null;
   /** Backlogs 347 and 180: made for people who had not paid, or not completed a form, so each is checked again before the send; null = no check. */
   recheck?: SendRecheck | null;
+  /** Backlog 72: made for people who opted in, so each is checked again before the send; also after its switch was turned off. */
+  onlyOptedIn?: boolean;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -767,6 +770,21 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       }
     }
     const intentKeys = variants.map((variant) => broadcastIntentKey(plan.broadcastId, recipient.recipientRowId, variant, recipient.retryGeneration));
+    // Backlog 72: a campaign for people who opted in leaves out who is not any more.
+    if (options && plan.onlyOptedIn
+      && await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => optInGone(tx, options.accountId, { recipientId: recipient.recipientRowId, intentKeys }), getWorkerPrisma())) {
+      // Paused or cancelled meanwhile: this person and the rest stay as they are.
+      if (await options.shouldStop?.()) {
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        return finish({ throttled: false, stopped: true });
+      }
+      options.assertLease();
+      if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      guardSkipped = true;
+      // Like an opt-out. "Retry failed" asks again, so who opts in later can still get it.
+      await skipSuppressed(db, options.accountId, recipient.recipientRowId, NOT_OPTED_IN_SKIP_MESSAGE);
+      continue;
+    }
     // Backlogs 347 and 180: a campaign to people who had not paid, or not completed a form, leaves out who has since, read last, right before their send.
     if (options && plan.recheck) {
       const input = { recipientId: recipient.recipientRowId, recheck: plan.recheck, intentKeys };

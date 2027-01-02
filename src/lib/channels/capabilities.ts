@@ -237,10 +237,17 @@ const NODE_SUPPORT: Record<ConversationChannel, Record<FlowNodeType, NodeSupport
 };
 
 /** The flow nodes a channel's builder offers ('conditional' ones too: their config decides at publish). */
-export function flowNodesFor(channel: ConversationChannel): FlowNodeType[] {
+export function flowNodesFor(channel: ConversationChannel, opts: FlowNodeOptions = {}): FlowNodeType[] {
   const support = NODE_SUPPORT[channel];
-  return (Object.keys(support) as FlowNodeType[]).filter((node) => support[node] !== 'no');
+  return (Object.keys(support) as FlowNodeType[]).filter((node) => support[node] !== 'no' || isProductCard(node, channel, opts));
 }
+
+/** `productCards`: the switch of backlog 304, productCardsEnabled() on the server or the workspace's channel state in the browser. */
+export interface FlowNodeOptions { productCards?: boolean }
+
+/** Instagram takes send_product (as a card) only while that switch is on. It stays 'no' in the map, so a caller that does not pass the switch behaves as before. */
+const isProductCard = (nodeType: FlowNodeType, channel: ConversationChannel, opts: FlowNodeOptions): boolean =>
+  opts.productCards === true && channel === 'instagram' && nodeType === 'send_product';
 
 export type NodeAvailability = { ok: true; warning?: 'text_over_limit' } | { ok: false; reason: 'unavailable_on_channel' };
 
@@ -334,7 +341,8 @@ export function messengerLongText(config: Record<string, unknown>): string | nul
  * an audio step is checked (WHATSAPP_AUDIO_FILE).
  */
 export function nodeAvailableOn(nodeType: FlowNodeType, channel: ConversationChannel,
-  config: Record<string, unknown> = {}): NodeAvailability {
+  config: Record<string, unknown> = {}, opts: FlowNodeOptions = {}): NodeAvailability {
+  if (isProductCard(nodeType, channel, opts)) return { ok: true };
   if (channel === 'messenger') {
     if ((MESSENGER_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || messengerConfigProblem(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
     return messengerLongText(config) ? { ok: true, warning: 'text_over_limit' } : { ok: true };
@@ -477,6 +485,8 @@ export const isInstagramOrderTrigger = (triggerType: TriggerType): boolean => IN
 
 /** `instagramOrders`: the switch, instagramOrderFlowsEnabled() on the server or the workspace's channel state in the browser. */
 export interface FlowTriggerOptions { instagramOrders?: boolean }
+/** Both switches, for the checks of a whole flow. */
+export type FlowChannelOptions = FlowTriggerOptions & FlowNodeOptions;
 
 export function triggerAvailableOn(triggerType: TriggerType, channel: ConversationChannel, opts: FlowTriggerOptions = {}): boolean {
   return FLOW_TRIGGERS_BY_CHANNEL[channel].includes(triggerType)

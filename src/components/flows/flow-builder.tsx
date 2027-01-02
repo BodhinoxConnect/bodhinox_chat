@@ -71,6 +71,7 @@ import type { ValidationIssue } from '@/lib/flows/validate';
 import { CREATABLE_CHANNEL_SCOPES, type FlowChannelScope } from '@/lib/flows/types';
 import type { FlowChannel } from '@/types';
 import {
+  blurbKey,
   NODE_META,
   NodeIconChip,
   nodeColors,
@@ -96,6 +97,7 @@ import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { useProductCards } from './use-product-cards';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { useTagNames } from './forms/use-pickers';
 
@@ -388,7 +390,8 @@ function StepPhone({ node, nodes, scope }: { node: BuilderNode | null; nodes: Bu
   const t = useTranslations('Flows.builder.preview');
   const tb = useTranslations('Flows.builder.basic');
   const { account } = useAuth();
-  const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
+  const productCard = useProductCards(nodes, scope);
+  const messages = useMemo(() => (node ? startPreview(nodes, node.node_key, productCard && { productCard }).messages : []), [node, nodes, productCard]);
   const channel = phoneChannelOf(scope);
   const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
   const asideRef = useRef<HTMLElement>(null);
@@ -732,6 +735,7 @@ function StepEditor({
   t: ReturnType<typeof useTranslations>;
 }) {
   const tb = useTranslations('Flows.builder.basic');
+  const { channelScope } = useFlowEditor();
   const c = nodeColors(node.node_type);
   const tool = 'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40';
   const label = t(`nodes.${node.node_type}.label`);
@@ -757,7 +761,7 @@ function StepEditor({
             )}
           </h2>
           <p className="text-muted-foreground truncate text-xs">
-            {position ? tb('stepOf', { index: position.index, total: position.total }) : t(`nodes.${node.node_type}.blurb`)}
+            {position ? tb('stepOf', { index: position.index, total: position.total }) : t(blurbKey(node.node_type, channelScope))}
           </p>
         </div>
         {/* One menu for the step's tools, as ManyChat's step menu: no raw step key on screen. */}

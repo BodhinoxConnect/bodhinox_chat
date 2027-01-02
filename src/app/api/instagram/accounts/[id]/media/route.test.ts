@@ -114,7 +114,7 @@ describe('GET /api/instagram/accounts/{id}/media', () => {
     }
   });
 
-  it('looks for a post link only while the flow tools are on, within the same limit', async () => {
+  it('looks for a post link only while the flow tools or comment selling are on, within the same limit', async () => {
     enable();
     const link = 'https://www.instagram.com/p/DAbc123/?igsh=1';
     const query = `?link=${encodeURIComponent(link)}`;
@@ -122,6 +122,10 @@ describe('GET /api/instagram/accounts/{id}/media', () => {
     const off = await media(IG, query);
     expect([off.status, (await off.json()).error]).toEqual([404, 'not_available']);
     expect(h.calls).toEqual([]);
+    vi.stubEnv('IG_COMMENT_SELLING_ENABLED', 'true');
+    expect((await media(IG, query)).status).toBe(200);
+    vi.stubEnv('IG_COMMENT_SELLING_ENABLED', '');
+    h.calls.length = 0;
     vi.stubEnv('FLOW_MANAGE_TOOLS_ENABLED', 'true');
     const found = await media(IG, query);
     expect([found.status, await found.json(), h.calls]).toEqual([200, { post: null, flows: [] }, [`link:${IG}:${link}`]]);
@@ -130,7 +134,7 @@ describe('GET /api/instagram/accounts/{id}/media', () => {
     h.role = 'viewer';
     expect((await media(IG, query)).status).toBe(403);
     h.role = 'agent';
-    for (let i = 0; i < 8; i++) await media(IG, query);
+    for (let i = 0; i < 7; i++) await media(IG, query);
     expect((await media(IG, query)).status).toBe(429);
   });
 

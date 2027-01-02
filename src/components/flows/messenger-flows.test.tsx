@@ -28,7 +28,7 @@ import { PhoneBubble } from './flow-preview';
 import { actionPickerGroups } from './forms/actions-form';
 import { NodeConfigForm } from './forms/node-config-form';
 import { PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
-import type { BuilderNode } from './shared';
+import { blurbKey, type BuilderNode } from './shared';
 import { KeywordTriggerFields } from './trigger-fields';
 import { triggerPickerGroups } from './triggers/trigger-stack';
 
@@ -52,6 +52,25 @@ describe('what a Messenger flow can use', () => {
     for (const step of ['send_message', 'send_buttons', 'send_card', 'send_gallery', 'collect_input', 'ai_reply', 'smart_delay', 'actions', 'google_sheets']) expect(steps).toContain(step);
     for (const step of ['send_template', 'send_form', 'payment_link', 'book_appointment', 'ig_comment_reply', 'ask_location']) expect(steps).not.toContain(step);
     expect(triggerTypesForScope('messenger', false).toSorted()).toEqual(['contact_created', 'default_reply', 'first_inbound_message', 'keyword', 'manual', 'outside_hours']);
+  });
+
+  it('offers the product card (backlog 304) to an Instagram flow only, and only with its switch', () => {
+    expect(nodeTypesForScope('instagram', true)).not.toContain('send_product');
+    expect(nodeTypesForScope('instagram', true, true)).toContain('send_product');
+    expect(nodeTypesForScope('instagram', true, true)).not.toContain('send_product_list');
+    for (const scope of ['messenger', 'any'] as const) expect(nodeTypesForScope(scope, true, true)).not.toContain('send_product');
+    expect(nodeTypesForScope('whatsapp', true)).toEqual(nodeTypesForScope('whatsapp', true, true));
+  });
+
+  it('draws the Instagram product step with its button text, and the WhatsApp one as before', () => {
+    editor('instagram');
+    const ig = form('send_product', { product_retailer_id: 'SKU-1', button_text: 'Buy it' });
+    expect(ig).toContain('value="Buy it"');
+    expect(ig).toContain('open to everyone');
+    expect(ig).not.toContain('Footer');
+    expect([blurbKey('send_product', 'instagram'), blurbKey('send_product', 'whatsapp')]).toEqual(['nodes.send_product.blurbInstagram', 'nodes.send_product.blurb']);
+    editor('whatsapp');
+    expect(form('send_product', { product_retailer_id: 'SKU-1' })).not.toContain('open to everyone');
   });
 
   it('lists its message triggers under Messenger, then contacts', () => {

@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { useAudienceLimitsText } from '@/components/broadcasts/audience-limits-fields';
 import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
 import { CampaignRepliesField, repliesBody, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
 import { loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
@@ -333,6 +334,7 @@ export function Step4ScheduleSend({
   // The same number the reach route answers for `fallbackMax`, without a new count for every digit typed.
   const backupPeople = backup && backup.max !== null && reachState === 'ready' ? tBackup(({ sms: 'people', email: 'peopleEmail', both: 'peopleBoth' } as const)[backup.by ?? 'sms'], { count: Math.min(estimatedReach, backup.max) }) : null;
 
+  const limitsText = useAudienceLimitsText();
   const audienceLabel =
     audience.type === 'all'
       ? t('scheduleSend.audienceAll')
@@ -402,7 +404,7 @@ export function Step4ScheduleSend({
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.audience')}</p>
-            <p className="text-foreground">{audienceLabel}</p>
+            <p className="text-foreground">{audienceLabel}{limitsText(audience)}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t('scheduleSend.estimatedReach')}</p>

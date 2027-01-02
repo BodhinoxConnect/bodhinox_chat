@@ -4,7 +4,7 @@
 // silently. Steps are copied as they are: the ones the target channel lacks
 // come back as publish-blocking issues (channelScopeIssues), so the copy stays
 // a draft until someone replaces them. Pure and client-safe.
-import { triggerAvailableOn, type FlowTriggerOptions } from '@/lib/channels/capabilities';
+import { triggerAvailableOn, type FlowChannelOptions, type FlowTriggerOptions } from '@/lib/channels/capabilities';
 import type { Channel } from '@/types';
 import { getT } from '@/lib/i18n/translate';
 import { effectiveTriggers, type FlowTriggerSource } from './flow-triggers';
@@ -14,6 +14,7 @@ import { channelScopeIssues, extraTriggerIssues, type ValidationIssue } from './
 
 const tSection = getT('Flows.channelSection');
 const tNames = getT('Channels.names');
+const tList = getT('AutomationList');
 
 /** Config keys that tie a trigger to an Instagram account or its stories; meaningless on WhatsApp. */
 const INSTAGRAM_ONLY_CONFIG = ['instagram_account_id', 'skip_story_replies'] as const;
@@ -61,14 +62,14 @@ export function triggersForChannel(source: FlowTriggerSource, target: Channel, o
 
 /**
  * What the copy still needs before it can be published on `target`: one
- * warning per dropped trigger, then the channel's step and trigger issues
+ * warning per dropped trigger and per product step copied to Instagram, then the channel's step and trigger issues
  * (an unsupported step is an error, so publishing refuses the copy).
  */
 export function copyIssues(
   target: Channel,
   copy: Pick<ChannelTriggerCopy, 'trigger_type' | 'extra_triggers' | 'dropped'>,
   nodes: ReadonlyArray<{ node_key: string; node_type: string; config: unknown }>,
-  opts: FlowTriggerOptions = {},
+  opts: FlowChannelOptions = {},
 ): ValidationIssue[] {
   const channel = tNames(target);
   const dropped: ValidationIssue[] = copy.dropped.map((trigger) => ({
@@ -79,9 +80,15 @@ export function copyIssues(
     node_type: n.node_type,
     config: n.config && typeof n.config === 'object' && !Array.isArray(n.config) ? (n.config as Record<string, unknown>) : {},
   }));
+  // Backlog 304: on Instagram the step is a card from the shop, without the WhatsApp step's texts. Without the switch it is an error already.
+  const products: ValidationIssue[] = target === 'instagram' && opts.productCards
+    ? nodeInputs.filter((n) => n.node_type === 'send_product').map((n) => ({ severity: 'warning', scope: 'node', node_key: n.node_key, field: 'product_retailer_id',
+      message: tList('convertedProduct') }))
+    : [];
   return [
     ...dropped,
     ...channelScopeIssues(target, copy.trigger_type, nodeInputs, opts),
+    ...products,
     ...extraTriggerIssues({ trigger_type: copy.trigger_type, extra_triggers: copy.extra_triggers, channel_scope: target }),
   ];
 }

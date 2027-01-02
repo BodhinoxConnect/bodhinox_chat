@@ -47,7 +47,7 @@ import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts
 import { parallelSends } from '@/lib/broadcasts/parallel-sends';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { waitsWithoutPass } from '@/lib/broadcasts/several-numbers';
-import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
+import { broadcastChannel, deliverInstagramBroadcast, showInstagramWait } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
@@ -194,6 +194,9 @@ export async function scheduleWork() {
   // v2.4-d: caption-code posts, every 2 minutes per workspace with a waiting code; nothing while IG_CAPTION_CODE_ENABLED is off.
   await import('@/lib/instagram/caption-codes').then((m) => m.scheduleCaptionCodePolls())
     .catch(() => console.error('[worker] instagram caption code scheduling failed'));
+  // Backlog 270: automations in line for the next posts, every 2 minutes per workspace; nothing while IG_COMMENT_SELLING_ENABLED is off.
+  await import('@/lib/instagram/next-posts').then((m) => m.scheduleNextPostPolls())
+    .catch(() => console.error('[worker] instagram next post scheduling failed'));
   // v3.3-d: Instagram posts due soon, to publish or to settle, one job per workspace; nothing while INSTAGRAM_ENABLED is off.
   await import('@/lib/instagram/scheduled-posts').then((m) => m.scheduleInstagramPosts())
     .catch(() => console.error('[worker] instagram post scheduling failed'));
@@ -408,17 +411,27 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
           const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline,
             // As `allowed` above: the accounts the member who asked for this "Retry failed" may use.
-            ...(scope === 'failed' && Array.isArray(job.payload.allowedAccounts) ? { allowedAccounts: job.payload.allowedAccounts.map(String) } : {}) });
+            ...(scope === 'failed' && Array.isArray(job.payload.allowedAccounts) ? { allowedAccounts: job.payload.allowedAccounts.map(String) } : {}),
+            // The wake-up of a "Retry failed" that waited: only the people it left.
+            ...(scope === 'failed' ? { only: heldRecipientIds(job.payload) } : {}) });
           // Paused, cancelled, or its send window closed (then the pass waits for the window to reopen).
           if (pass.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
-          if (pass.remaining > 0 && scope === 'pending')
+          // Backlog 262: Instagram limits the account of everybody left. One wake-up when the first account goes on; the job comes before the mark.
+          if (pass.heldUntil) {
+            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: scope === 'pending' ? { broadcastId } : job.payload, jobId: job.id,
+              until: pass.heldUntil, held: pass.held });
+          } else if (pass.remaining > 0 && scope === 'pending') {
             await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
               tenantId: accountId,
-              runAt: pass.heldUntil ?? nextPassAt(),
+              runAt: nextPassAt(),
               requeueCompleted: true,
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             });
+            await settle();
+            return;
+          }
           await settle();
+          await showInstagramWait(accountId, broadcastId);
           return;
         }
         timed = await timedCampaign(accountId, broadcastId);

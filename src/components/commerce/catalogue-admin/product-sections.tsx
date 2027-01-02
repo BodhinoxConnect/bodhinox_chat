@@ -29,13 +29,16 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { DatePicker } from "@/components/ui/date-picker";
 import { isProductTemplateKind } from "@/lib/whatsapp/product-templates";
+import { PRODUCT_TEXT_LIMITS } from "@/lib/flows/product-cards-flag";
 
 /** What every section gets: the shared form state, a patch function and read-only context. */
 export interface SectionProps {
   form: ProductFormState;
   /** Merge a patch computed from the latest state. */
   update: (fn: (f: ProductFormState) => Partial<ProductFormState>) => void;
-  ctx: { product: ShopProduct | null; currency: string | null; readOnly: boolean; errors: FormErrors; physical: boolean };
+  ctx: { product: ShopProduct | null; currency: string | null; readOnly: boolean; errors: FormErrors; physical: boolean;
+    /** Backlog 304: the seller's own texts on the product page (PRODUCT_CARDS_ENABLED). */
+    pageTexts?: boolean };
 }
 
 export interface SectionDef {
@@ -165,6 +168,28 @@ function DisclosureSection({ form, update, ctx }: SectionProps) {
       <Textarea aria-label={t("sections.disclosure")} rows={3} maxLength={2000} value={form.disclosure} readOnly={ctx.readOnly}
         onChange={(e) => update(() => ({ disclosure: e.target.value }))} />
       <p className="text-xs text-muted-foreground">{t("disclosureHint")}</p>
+    </div>
+  );
+}
+
+/** Backlog 304: short lines under the name on the product page, and the words on its buy button. Empty: the page as before. */
+function PageTextsSection({ form, update, ctx }: SectionProps) {
+  const t = useTranslations("Commerce.catalogue.form");
+  const L = PRODUCT_TEXT_LIMITS;
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <Label htmlFor="pf-highlights">{t("highlights")}</Label>
+        <Textarea id="pf-highlights" rows={3} maxLength={L.highlights} value={form.highlights} readOnly={ctx.readOnly} aria-describedby="pf-highlights-hint"
+          onChange={(e) => update(() => ({ highlights: e.target.value }))} />
+        <p id="pf-highlights-hint" className="text-xs text-muted-foreground">{t("highlightsHint", { max: L.highlights })}</p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="pf-buy-button">{t("buyButtonText")}</Label>
+        <Input id="pf-buy-button" maxLength={L.buyButton} value={form.buyButton} readOnly={ctx.readOnly} aria-describedby="pf-buy-button-hint"
+          onChange={(e) => update(() => ({ buyButton: e.target.value }))} />
+        <p id="pf-buy-button-hint" className="text-xs text-muted-foreground">{t("buyButtonTextHint", { max: L.buyButton })}</p>
+      </div>
     </div>
   );
 }
@@ -458,6 +483,7 @@ export const PRODUCT_SECTIONS: SectionDef[] = [
   { key: "searchListing", Component: SearchListingSection, invalid: (p) => p.ctx.errors.listing },
   { key: "details", Component: DetailsSection, invalid: (p) => p.ctx.errors.details },
   { key: "disclosure", Component: DisclosureSection },
+  { key: "pageTexts", Component: PageTextsSection, show: (p) => p.ctx.pageTexts === true },
   { key: "video", Component: VideoSection, invalid: (p) => p.ctx.errors.video },
   { key: "related", Component: RelatedSection },
   { key: "followUp", Component: FollowUpSection, invalid: (p) => p.ctx.errors.followUp },

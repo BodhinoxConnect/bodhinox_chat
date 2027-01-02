@@ -13,8 +13,9 @@ const h = vi.hoisted(() => ({
   throttled: false,
   stopped: false,
   channel: 'whatsapp' as 'whatsapp' | 'instagram',
-  igPass: { sent: 1, failed: 0, remaining: 0, stopped: false },
+  igPass: { sent: 1, failed: 0, remaining: 0, stopped: false, held: [] } as Record<string, unknown>,
   igCalls: [] as unknown[][],
+  igWaits: 0,
   timedOut: false,
   deliverOptions: null as null | Record<string, unknown>,
   windowWaits: [] as unknown[][],
@@ -76,6 +77,7 @@ vi.mock('@/lib/broadcasts/daily-limit', async (original) => ({ ...(await origina
 vi.mock('@/lib/broadcasts/instagram', () => ({
   broadcastChannel: async () => h.channel,
   deliverInstagramBroadcast: async (...args: unknown[]) => { h.igCalls.push(args); return h.igPass; },
+  showInstagramWait: async () => { h.igWaits += 1; },
 }));
 vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
   planBroadcastResume: async (...args: unknown[]) => {
@@ -115,7 +117,7 @@ const BROADCAST = '22222222-2222-4222-8222-22222222222b';
 function reset() {
   Object.assign(h, {
     planError: null, settleError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
-    channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
+    channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false, held: [] }, igCalls: [], igWaits: 0, timedOut: false, deliverOptions: null,
     windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
     mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, planOnly: [],
     remaining: 0, claimOk: true, deletedTemplate: null, deletedCalls: [],
@@ -220,10 +222,28 @@ describe('broadcast.dispatch pause and Instagram campaigns', () => {
     expect(type).toBe('broadcast.dispatch');
     expect(payload).toEqual({ broadcastId: BROADCAST, scope: 'pending' });
     h.enqueued = []; h.finalized = 0;
+    expect(h.igWaits).toBe(0);
     h.igPass = { sent: 3, failed: 0, remaining: 7, stopped: true };
     await handleJob(job);
     expect(h.enqueued).toEqual([]);
     expect(h.finalized).toBe(0);
+  });
+
+  it('a limited Instagram account: one wake-up at its time, for a retry with its own people, and the campaign shows it', async () => {
+    h.channel = 'instagram';
+    const heldUntil = new Date(Date.now() + 600_000), person = '44444444-4444-4444-8444-44444444444d';
+    h.igPass = { sent: 1, failed: 0, remaining: 1, stopped: false, held: [person], heldUntil };
+    await handleJob(job);
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed', retryId: '33333333-3333-4333-8333-33333333333c', allowedAccounts: ['x'] } });
+    expect(h.enqueued.map((call) => (call as unknown[])[1])).toEqual([
+      { broadcastId: BROADCAST, scope: 'pending', throttles: 0 },
+      { broadcastId: BROADCAST, scope: 'failed', throttles: 0, allowedAccounts: ['x'], recipientIds: [person] },
+    ]);
+    expect(h.enqueued.map((call) => ((call as unknown[])[2] as { runAt: Date }).runAt)).toEqual([heldUntil, heldUntil]);
+    expect(h.igWaits).toBe(2);
+    // The wake-up itself tries only them.
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed', recipientIds: [person] } });
+    expect(h.igCalls.map((call) => (call[3] as Record<string, unknown>).only)).toEqual([undefined, undefined, [person]]);
   });
 });
 

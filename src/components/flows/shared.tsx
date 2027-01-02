@@ -481,6 +481,10 @@ export const STEP_GROUP: Record<NodeType, StepGroup> = {
  * of the input list. Empty categories are dropped. Used by both the
  * canvas and list add-step menus so they stay in lockstep.
  */
+/** The line under a step's name: an Instagram flow's product comes from the shop, not from a WhatsApp catalogue (backlog 304). */
+export const blurbKey = (type: NodeType, scope?: string) =>
+  type === 'send_product' && scope === 'instagram' ? 'nodes.send_product.blurbInstagram' as const : `nodes.${type}.blurb` as const;
+
 export function groupNodeTypesByCategory(
   types: NodeType[]
 ): { id: NodeCategory; types: NodeType[] }[] {

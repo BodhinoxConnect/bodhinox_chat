@@ -84,7 +84,7 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
       </nav>
       <ProductMedia alts={alts} video={page.video}>
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
-        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} offers={page.offers && runningOffers(page.offers)} cod={page.cod} taxIncluded={page.shop.pricesIncludeTax} />
+        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} texts={page.texts} offers={page.offers && runningOffers(page.offers)} cod={page.cod} taxIncluded={page.shop.pricesIncludeTax} />
       </ProductMedia>
       <RecordRecentlyViewed handle={handle} productId={product.id} />
       {remind && <BrowseBeacon handle={handle} productId={product.id} />}
