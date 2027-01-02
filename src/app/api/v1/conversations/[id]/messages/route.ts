@@ -5,6 +5,7 @@
 //      on its own channel, WhatsApp or Instagram (scope: messages:send;
 //      Stage 5, 5G). Body: { "text": "..." }. Optional Idempotency-Key
 //      header: a repeated request sends once and returns the same result.
+//      A key with an access level also needs the "confirmation" of .../messages/prepare (backlog 290), which then is the request's identity.
 //      Instagram: 409 window_closed outside the 24-hour messaging window.
 //      Response (201): { "data": { message_id, provider_message_id,
 //      conversation_id, channel } }. The phone-based POST /api/v1/messages
@@ -15,6 +16,7 @@
 // ============================================================
 
 import { withApiLog } from '@/lib/api/request-log';
+import { assertSameState, markConfirmationUsed, takeConfirmation } from '@/lib/api/v1/confirmations';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -23,9 +25,10 @@ import {
   buildPage,
 } from '@/lib/api/v1/pagination';
 import { serializeMessage } from '@/lib/api/v1/conversations';
-import { apiText, sendApiConversationText } from '@/lib/api/v1/conversation-send';
+import { apiText, previewConversationText, sendApiConversationText } from '@/lib/api/v1/conversation-send';
 import { idempotencyKeyOf } from '@/lib/api/v1/start-flow';
 import { manualReplyBlock } from '@/lib/platform/lifecycle';
+import { SendMessageError } from '@/lib/whatsapp/send-message';
 import type { Message } from '@/types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,6 +96,7 @@ export const POST = withApiLog('/api/v1/conversations/:id/messages', async funct
     const text = apiText(body?.text);
     if (!text) return fail('bad_request', "'text' is required (1-4096 characters)", 400);
 
+    const confirmation = await takeConfirmation(ctx, 'conversation_message', id.toLowerCase(), body!);
     // A platform admin may block manual replies for a workspace; an API key is refused the same way.
     const block = await manualReplyBlock({ accountId: ctx.accountId, role: 'owner' });
     if (block === 'demo') return fail('demo_workspace', 'This is a demo workspace, so nothing is sent', 403);
@@ -101,11 +105,18 @@ export const POST = withApiLog('/api/v1/conversations/:id/messages', async funct
     }
 
     const outcome = await sendApiConversationText({
-      db: ctx.db, accountId: ctx.accountId, keyId: ctx.keyId, conversationId: id, text, idempotencyKey,
+      db: ctx.db, accountId: ctx.accountId, keyId: ctx.keyId, conversationId: id, text,
+      // One send per confirmation: a repeat gets the stored outcome.
+      idempotencyKey: confirmation ? `confirmation:${confirmation.id}` : idempotencyKey,
+      ...(confirmation && { beforeFirst: async () => {
+        assertSameState(confirmation, (await previewConversationText(ctx.db, ctx.accountId, id)).state);
+        await markConfirmationUsed(ctx.accountId, confirmation.id);
+      } }),
     });
     if (!outcome.ok) return fail(outcome.code, outcome.message, outcome.status);
     return ok(outcome.sent, 201);
   } catch (err) {
+    if (err instanceof SendMessageError) return fail(err.code, err.message, err.status);
     return toApiErrorResponse(err);
   }
 });

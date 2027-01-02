@@ -254,6 +254,67 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
   });
 });
 
+describe('sendMessageToConversation — a message in two parts (backlog 290)', () => {
+  const button = { id: 'a', title: 'A' }, place = { type: 'location', latitude: 1, longitude: 2 };
+  it.each([
+    ['the place went out, the buttons are refused', true, null],
+    ['the place itself is refused', false, 131026],
+  ] as const)('%s', async (_name, placeSent, metaCode) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const meta = await import('./meta-api') as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const refused = new (await import('./meta-api')).MetaApiError('not possible', { httpStatus: 400, code: 131026 });
+    if (placeSent) { meta.sendLocationMessage.mockResolvedValueOnce({ messageId: 'wamid.place' }); meta.sendInteractiveButtons.mockRejectedValueOnce(refused); }
+    else meta.sendLocationMessage.mockRejectedValueOnce(refused);
+    await expect(sendMessageToConversation(sendPathDb([], {}), 'acct-1', { conversationId: 'cv-1', messageType: 'interactive',
+      interactivePayload: { kind: 'buttons', body: 'Pick', media: place, buttons: [button] } as never })).rejects.toMatchObject({ code: 'meta_error', status: 502, metaCode });
+    error.mockRestore();
+  });
+});
+
+describe('sendMessageToConversation — onDispatch (backlog 290)', () => {
+  const url = 'https://cdn.test/a.jpg', button = { id: 'a', title: 'A' };
+  const contactCards = [{ name: { formatted_name: 'A', first_name: 'A' }, phones: [{ phone: '+15550100' }] }];
+  const sends: [string, string, Record<string, unknown>][] = [
+    ['sendTextMessage', 'text', { contentText: 'Hi' }],
+    ['sendTemplateMessage', 'template', { templateName: 'order_update', templateParams: ['A1', 'Fri'] }],
+    ['sendMediaMessage', 'image', { mediaUrl: url }],
+    ['sendLocationMessage', 'location', { location: { latitude: 1, longitude: 2 } }],
+    ['sendContactsMessage', 'contacts', { contactCards }],
+    ['sendInteractiveButtons', 'interactive', { interactivePayload: { kind: 'buttons', body: 'Pick', buttons: [button] } }],
+    // The picture goes out as a message of its own, before the list.
+    ['sendMediaMessage', 'interactive', { interactivePayload: { kind: 'list', body: 'Pick', button_label: 'Open', media: { type: 'image', url }, sections: [{ rows: [{ id: 'r', title: 'R' }] }] } }],
+  ];
+
+  it.each(sends)('runs before Meta is asked (%s, %s)', async (sender, messageType, params) => {
+    vi.stubEnv('INBOX_WHATSAPP_EXTRAS_ENABLED', 'true');
+    const meta = await import('./meta-api') as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const onDispatch = vi.fn();
+    let first: boolean | null = null;
+    const answer = async () => { first ??= onDispatch.mock.calls.length > 0; return { messageId: 'wamid.x' }; };
+    (sender === 'sendTemplateMessage' ? sendTemplateMessage : meta[sender]).mockImplementationOnce(answer);
+    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], {}), 'acct-1', { conversationId: 'cv-1', messageType, ...params, onDispatch });
+    vi.unstubAllEnvs();
+    expect(first).toBe(true);
+  });
+
+  it.each([
+    ['image', { mediaUrl: url }],
+    ['template', { templateName: 'pic' }],
+    ['interactive', { interactivePayload: { kind: 'buttons', body: 'Pick', media: { type: 'image', url }, buttons: [button] } }],
+  ] as [string, Record<string, unknown>][])('does not run when the file of a %s cannot be read', async (messageType, params) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { providerMediaUrl } = await import('@/lib/storage/server');
+    // The links of an interactive message are checked once before the send itself reads the file.
+    if (messageType === 'interactive') vi.mocked(providerMediaUrl).mockResolvedValueOnce(url);
+    vi.mocked(providerMediaUrl).mockRejectedValueOnce(new Error('storage down'));
+    const onDispatch = vi.fn();
+    const row = { ...TEMPLATE_ROW, name: 'pic', body_text: 'Hi', header_type: 'image', header_media_url: url };
+    await expect(sendMessageToConversation(sendPathDb([row], {}), 'acct-1', { conversationId: 'cv-1', messageType, ...params, onDispatch })).rejects.toMatchObject({ code: 'meta_error', metaCode: null });
+    expect(onDispatch).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
 // Stub only the senders — the module also exports INTERACTIVE_LIMITS,
 // which `interactive.ts` needs for the payload validation covered above.
 vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
@@ -262,6 +323,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
   sendTemplateMessage: (...args: unknown[]) =>
     (sendTemplateMessage as unknown as (...a: unknown[]) => unknown)(...args),
   sendMediaMessage: vi.fn(async () => ({ messageId: 'wamid.media' })),
+  sendContactsMessage: vi.fn(async () => ({ messageId: 'wamid.card' })),
   sendLocationMessage: vi.fn(async () => ({ messageId: 'wamid.loc' })),
   sendInteractiveButtons: vi.fn(async () => ({ messageId: 'wamid.btn' })),
   sendInteractiveList: vi.fn(async () => ({ messageId: 'wamid.list' })),

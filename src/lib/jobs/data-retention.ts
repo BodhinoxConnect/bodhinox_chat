@@ -112,6 +112,9 @@ export const DATA_RETENTION = {
   /** v3.2-e: a bulk contact update still open after this long fails; its row (counts, row numbers and codes) goes after 7 days. */
   apiContactJobOpenHours: 24,
   apiContactJobDays: 7,
+  /** Backlog 290: confirmations of prepared sends, counted from their end (10 minutes after the preview); a used one answers a repeat as long as the request log. */
+  apiSendConfirmationDays: 1,
+  apiSendConfirmationUsedDays: 30,
   /** Backlog 333: finished runs of the product sync (imports by hand stay). */
   productSyncRunDays: 14,
   /** Backlog 321: Meta's figures per number and the days read. The figures by country stay. */
@@ -181,7 +184,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number; messageFallbacks: number;
+  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiSendConfirmations: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number; messageFallbacks: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -247,6 +250,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let smsMessages = 0;
   let messageFallbacks = 0;
   let apiContactJobs = 0;
+  let apiSendConfirmations = 0;
   let apiUploads = 0;
   let productSyncRuns = 0;
   let numberCosts = 0;
@@ -372,6 +376,10 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         AND ((m.status NOT IN ('queued','unclear') AND m.source<>'shop_code') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
           AND i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status IN ('dispatching','unknown')))
         AND m.created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
+    apiSendConfirmations += await step('api_send_confirmations', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_send_confirmations WHERE id IN (
+      SELECT id FROM api_send_confirmations WHERE account_id=${accountId}::uuid
+        AND expires_at < now() - make_interval(days => ${DATA_RETENTION.apiSendConfirmationDays}::int)
+        AND (used_at IS NULL OR expires_at < now() - make_interval(days => ${DATA_RETENTION.apiSendConfirmationUsedDays}::int)) LIMIT ${batchSize})`, db)));
     apiContactJobs += await step('api_contact_jobs', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       await tx.$executeRaw`UPDATE api_contact_jobs SET status='failed', items=NULL, finished_at=now()
         WHERE account_id=${accountId}::uuid AND items IS NOT NULL
@@ -430,7 +438,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, instagramPostFiles, campaignStates, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiSendConfirmations, apiUploads, instagramPostFiles, campaignStates, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

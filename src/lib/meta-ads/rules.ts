@@ -8,8 +8,8 @@
 // cap, one open change per field, one outbound intent, read-back), as the
 // admin who made the rule, and only while they are still an admin. Alerts use
 // the automation-notice preference. An ad whose result Bodhinox does not store
-// (video views, reach, post likes) is never paused for its cost per result:
-// the rule only alerts. Thresholds are in each ad account's own
+// (video views, reach, post likes, or a sales event other than a purchase) is
+// never paused for its cost per result: the rule only alerts. Thresholds are in each ad account's own
 // currency (major units, like the reports).
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -227,12 +227,15 @@ export async function handleAdRulesJob(accountId: string, now: number = Date.now
           GROUP BY i.object_id
         ) t
         -- Do its ad sets aim at a chat, a lead or a purchase? In a campaign only the ad sets that spent in the window count.
-        -- Meta's conversion event is not stored, so a website conversion is taken to be a purchase or a lead.
+        -- Meta's conversion event is not stored, so a website conversion is taken to be a purchase or a lead, unless the ad set
+        -- was made here for another event (add to cart, start checkout): those are not counted.
         LEFT JOIN LATERAL (
           SELECT bool_and(g.counted) AS counted_goal, bool_or(g.counted) AS some_counted_goal
           FROM (SELECT COALESCE(s.optimization_goal IN ('CONVERSATIONS','LEAD_GENERATION','QUALITY_LEAD')
               OR (s.optimization_goal IN ('OFFSITE_CONVERSIONS','VALUE')
-                AND t.objective IN ('OUTCOME_SALES','OUTCOME_LEADS','CONVERSIONS')), false) AS counted
+                AND t.objective IN ('OUTCOME_SALES','OUTCOME_LEADS','CONVERSIONS')
+                AND NOT EXISTS (SELECT 1 FROM meta_ad_drafts d WHERE d.account_id=${accountId}::uuid AND d.adset_id=s.object_id
+                  AND d.sales_event <> 'PURCHASE')), false) AS counted
             FROM meta_ad_objects s WHERE s.account_id=${accountId}::uuid AND s.level='adset'
               AND CASE ${rule.level} WHEN 'adset' THEN s.object_id=t.object_id WHEN 'ad' THEN s.object_id=t.adset_id
                 ELSE s.campaign_id=t.object_id AND EXISTS (SELECT 1 FROM meta_ad_insights x WHERE x.account_id=${accountId}::uuid

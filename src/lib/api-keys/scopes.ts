@@ -29,6 +29,10 @@ export const API_SCOPES = [
   'lists:write',
   'media:read',
   'media:write',
+  'health:read',
+  'charges:read',
+  'usage:read',
+  'deals:read',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -38,6 +42,9 @@ export const CALL_SCOPES: readonly ApiScope[] = ['calls:read', 'calls:write'];
 
 /** The scopes of the public API additions (v3.2-e), given to a new key only while API_V1_EXTRAS_ENABLED is on. */
 export const EXTRA_SCOPES: readonly ApiScope[] = ['lists:read', 'lists:write', 'media:read', 'media:write'];
+
+/** The scopes of the account reports (backlog 280), given to a new key only while API_V1_REPORTS_ENABLED is on. */
+export const REPORT_SCOPES: readonly ApiScope[] = ['health:read', 'charges:read', 'usage:read', 'deals:read'];
 
 /** Human-readable descriptions, surfaced in the key-creation UI. */
 export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
@@ -56,6 +63,10 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'lists:write': 'Add and remove list members',
   'media:read': 'Download the files of messages',
   'media:write': 'Upload files to send, and delete them',
+  'health:read': 'Read the quality and sending limit of WhatsApp numbers',
+  'charges:read': 'Read what WhatsApp messages cost',
+  'usage:read': 'Read the plan, its limits and the AI credits used',
+  'deals:read': 'List sales pipelines and read their numbers',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */
